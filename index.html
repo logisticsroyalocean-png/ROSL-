@@ -40,6 +40,8 @@ header nav a:hover{opacity:1}
 header .btn{font-size:14px;padding:8px 14px;min-height:40px}
 .logo{width:60px}
 #menu{display:none}
+header nav .links .m-login{display:none}
+@media(max-width:640px){header nav a.btn.login{display:none}header nav .links.open .m-login{display:block;opacity:1;font-weight:500}}
 header nav .links{display:flex;gap:8px}
 @media(max-width:640px){header nav .links{display:none}header nav .links.open{display:flex;position:absolute;top:100%;left:0;right:0;flex-direction:column;background:#fff;padding:8px 16px 16px;border-bottom:1px solid var(--line)}#menu{display:grid}header .wrap{padding-block:10px}header .btn{font-size:13px;padding:6px 12px}}
 
@@ -317,7 +319,8 @@ html.loading{overflow:hidden}
   <div class="wrap">
     <a href="#top" aria-label="Royal Ocean home"><img class="logo" src="assets/logo-mark.svg" alt="Royal Ocean"></a>
     <nav>
-      <div class="links" id="links"><a href="#svcPin">Shipping</a><a href="#svcPin">Services</a><a href="#royal-one">Royal One</a></div>
+      <div class="links" id="links"><a href="#svcPin">Shipping</a><a href="#svcPin">Services</a><a href="#royal-one">Royal One</a><a class="m-login" href="portal/index.html">Client Login</a></div>
+      <a class="btn grey login" href="portal/index.html">Client Login</a>
       <a class="btn" href="#start"><img src="assets/anchor-sm.svg" alt="">Book a Shipment</a>
       <button class="icon" id="menu" aria-label="Menu" aria-expanded="false"><img src="assets/dots.svg" alt=""></button>
     </nav>

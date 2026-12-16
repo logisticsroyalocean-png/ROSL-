@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in — Royal Ocean Portal</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/portal.css">
+</head>
+<body>
+<div class="login">
+  <aside class="side">
+    <a class="brand" href="../index.html" aria-label="Back to Royal Ocean website">
+      <img src="../assets/logo-mark.svg" alt="" style="filter:brightness(0) invert(1)">
+      <span><b>ROYAL OCEAN</b><small>SHIPPING &amp; LOGISTICS</small></span>
+    </a>
+    <img class="boxes" src="../assets/svc-container.webp" alt="">
+    <h1>Your shipments, documents and invoices — in one place.</h1>
+    <p>Track every container, download your B/L, upload documents and rebook in a click. No more chasing updates on WhatsApp.</p>
+    <ul>
+      <li>Live tracking for sea, air &amp; road</li>
+      <li>Booking documents available 24/7</li>
+      <li>Clear invoices with advance &amp; balance terms</li>
+    </ul>
+    <footer>© Royal Ocean Shipping &amp; Logistics PVT LTD</footer>
+  </aside>
+
+  <main>
+    <form id="form" novalidate>
+      <div class="seg" role="group" aria-label="Account type">
+        <button type="button" data-kind="client" aria-pressed="true">Client</button>
+        <button type="button" data-kind="staff" aria-pressed="false">Royal Ocean staff</button>
+      </div>
+      <div>
+        <h2 id="title">Sign in to your portal</h2>
+        <p class="muted" id="sub">Use the login details your Royal Ocean account manager sent you.</p>
+      </div>
+      <div class="err" id="err" role="alert"></div>
+      <div class="f">
+        <label for="email" id="emailLbl">Email or client ID</label>
+        <input id="email" name="email" type="text" autocomplete="username" placeholder="you@company.com" required>
+      </div>
+      <div class="f">
+        <div class="row"><label for="pw">Password</label><a href="#" id="forgot" class="link" style="color:var(--orange);font-size:12px">Forgot password?</a></div>
+        <input id="pw" name="password" type="password" autocomplete="current-password" placeholder="••••••••" required>
+      </div>
+      <label class="check"><input type="checkbox" checked> Keep me signed in on this device</label>
+      <button class="b or lg" type="submit" style="width:100%;padding:13px">Sign in</button>
+      <div class="note" id="firstNote">First time signing in? You’ll be asked to set your own password.</div>
+      <div class="demo-creds" id="creds"></div>
+      <p class="alt">Not a client yet? <a href="../index.html#start">Request a quote →</a></p>
+    </form>
+  </main>
+</div>
+
+<dialog id="setPw">
+  <form method="dialog" id="pwForm">
+    <h2>Set your own password</h2>
+    <p class="muted">For your security, replace the temporary password your account manager sent you.</p>
+    <div class="f"><label for="np1">New password</label><input id="np1" type="password" minlength="8" required autocomplete="new-password"><small>At least 8 characters.</small></div>
+    <div class="f"><label for="np2">Confirm new password</label><input id="np2" type="password" minlength="8" required autocomplete="new-password"></div>
+    <div class="err" id="pwErr" role="alert" style="display:none;padding:10px;border-radius:10px;background:var(--red-soft);color:var(--red)"></div>
+    <div class="actions"><button class="b or lg" value="ok">Save and continue</button></div>
+  </form>
+</dialog>
+
+<script src="js/store.js"></script>
+<script>
+(function () {
+  UI.demoBanner();
+  let kind = new URLSearchParams(location.search).get('staff') != null ? 'staff' : 'client';
+  const $ = id => document.getElementById(id);
+  const creds = {
+    client: 'Demo client: <b>demo@client.com</b> / <b>client123</b> <button type="button" data-fill="demo@client.com|client123">Fill in</button>',
+    staff: 'Admin: <b>mujtaba@royalosl.com</b> / <b>admin123</b> <button type="button" data-fill="mujtaba@royalosl.com|admin123">Fill in</button><br>Staff: <b>raahim@royalosl.com</b> / <b>staff123</b> <button type="button" data-fill="raahim@royalosl.com|staff123">Fill in</button>'
+  };
+  function setKind(k) {
+    kind = k;
+    document.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === k));
+    $('title').textContent = k === 'client' ? 'Sign in to your portal' : 'Staff sign in';
+    $('sub').textContent = k === 'client' ? 'Use the login details your Royal Ocean account manager sent you.' : 'Use your @royalosl.com work account.';
+    $('emailLbl').textContent = k === 'client' ? 'Email or client ID' : 'Work email';
+    $('email').placeholder = k === 'client' ? 'you@company.com' : 'name@royalosl.com';
+    $('firstNote').hidden = k !== 'client';
+    $('creds').innerHTML = 'Try it — ' + creds[k];
+    $('err').classList.remove('show');
+  }
+  document.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => setKind(b.dataset.kind));
+  $('creds').addEventListener('click', e => { const f = e.target.dataset.fill; if (f) { const [a, b] = f.split('|'); $('email').value = a; $('pw').value = b; } });
+  $('forgot').onclick = e => { e.preventDefault(); UI.toast(kind === 'client' ? 'Ask your account manager to reset it — they can send a new login in one click.' : 'Ask Mujtaba (admin) to reset your password.'); };
+
+  const go = u => location.href = u.role === 'client' ? 'dashboard.html' : 'admin/index.html';
+  const cur = Auth.current(); if (cur) go(cur);
+
+  $('form').onsubmit = e => {
+    e.preventDefault();
+    const r = Auth.login($('email').value, $('pw').value, kind);
+    if (!r.ok) { $('err').textContent = r.error; $('err').classList.add('show'); return; }
+    if (r.user.mustChange) { $('setPw').showModal(); $('np1').focus(); return; }
+    go(r.user);
+  };
+  $('pwForm').onsubmit = e => {
+    const a = $('np1').value, b = $('np2').value, err = $('pwErr');
+    if (a.length < 8 || a !== b) { e.preventDefault(); err.textContent = a.length < 8 ? 'Use at least 8 characters.' : 'The two passwords don’t match.'; err.style.display = 'block'; return; }
+    const u = Auth.current(); Auth.setPassword(u.id, a); go(u);
+  };
+  $('setPw').addEventListener('cancel', e => e.preventDefault());
+  setKind(kind);
+})();
+</script>
+</body>
+</html>

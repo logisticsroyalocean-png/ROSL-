@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin — Royal Ocean Portal</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/portal.css">
+</head>
+<body class="glow">
+<div class="shell">
+  <header class="top">
+    <a class="brand" href="index.html" aria-label="Admin home">
+      <img src="../../assets/logo-mark.svg" alt="">
+      <span><b>ROYAL OCEAN</b><small>STAFF WORKSPACE</small></span>
+    </a>
+    <div class="idchips" id="idchips"></div>
+    <div class="tools">
+      <div class="menu">
+        <button class="avatar" id="meBtn" aria-label="Account menu" aria-expanded="false"></button>
+        <div class="pop" id="mePop"></div>
+      </div>
+    </div>
+  </header>
+  <nav class="anav" id="anav" aria-label="Admin sections"></nav>
+  <main id="view"></main>
+</div>
+<dialog id="dlg"><button class="x" aria-label="Close" onclick="this.closest('dialog').close()">×</button><div id="dlgBody"></div></dialog>
+<script src="../js/store.js"></script>
+<script src="../js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard — Royal Ocean Portal</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/portal.css">
+</head>
+<body class="glow">
+<div class="shell">
+  <header class="top">
+    <a class="brand" href="dashboard.html" aria-label="Royal Ocean portal home">
+      <img src="../assets/logo-mark.svg" alt="">
+      <span><b>ROYAL OCEAN</b><small>SHIPPING &amp; LOGISTICS</small></span>
+    </a>
+    <div class="idchips" id="idchips"></div>
+    <div class="tools">
+      <button class="ib" id="helpBtn" aria-label="Contact your account manager" data-ic="help"></button>
+      <div class="menu">
+        <button class="ib" id="bellBtn" aria-label="Notifications" aria-expanded="false" data-ic="bell"></button>
+        <div class="pop notes" id="bellPop"></div>
+      </div>
+      <div class="menu">
+        <button class="avatar" id="meBtn" aria-label="Account menu" aria-expanded="false"></button>
+        <div class="pop" id="mePop"></div>
+      </div>
+    </div>
+  </header>
+
+  <section class="grid4" aria-label="Overview">
+    <article class="card" id="ongoing"></article>
+    <article class="card" id="ports"></article>
+    <article class="card" id="actions"></article>
+    <article class="card" id="searchCard"></article>
+  </section>
+
+  <div class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="t-ship" aria-controls="p-ship" aria-selected="true"></button>
+    <button role="tab" id="t-rebook" aria-controls="p-rebook" aria-selected="false"></button>
+    <button role="tab" id="t-fin" aria-controls="p-fin" aria-selected="false"></button>
+  </div>
+  <section class="panel" role="tabpanel" id="p-ship" aria-labelledby="t-ship"></section>
+  <section class="panel" role="tabpanel" id="p-rebook" aria-labelledby="t-rebook" hidden></section>
+  <section class="panel" role="tabpanel" id="p-fin" aria-labelledby="t-fin" hidden></section>
+</div>
+
+<dialog id="dlg"><button class="x" aria-label="Close" onclick="this.closest('dialog').close()">×</button><div id="dlgBody"></div></dialog>
+
+<script src="js/store.js"></script>
+<script src="js/client.js"></script>
+</body>
+</html>
