@@ -1,9 +1,9 @@
 /* Royal Ocean — staff admin panel */
-(function () {
-  const me = Auth.require(['admin', 'staff']);
+(async function () {
+  const me = await Auth.require(['admin', 'staff']);
   const isAdmin = me.role === 'admin';
   UI.demoBanner('Open the client portal in this browser to see your changes from the client’s side.');
-  const D = DB.data, E = UI.esc, I = UI.icon;
+  const D = new Proxy({}, { get: (_, k) => DB.data[k] }), E = UI.esc, I = UI.icon;
   const $ = id => document.getElementById(id);
   const dlg = $('dlg'), body = $('dlgBody'), view = $('view');
   const ACCESS = { full: 'Full access', tracking: 'Tracking only', finance: 'Finance only' };
@@ -18,9 +18,9 @@
   $('idchips').innerHTML = `<span class="chip"><span>Signed in:</span> ${E(me.name)}</span><span class="chip"><span>Role:</span> ${isAdmin ? 'Admin' : 'Staff'}</span><span class="chip"><span>Date:</span> ${UI.short(today())}</span>`;
   $('meBtn').textContent = me.name.slice(0, 2).toUpperCase();
   $('meBtn').style.background = me.color;
-  $('mePop').innerHTML = `<div class="who"><b>${E(me.name)}</b><small class="muted">${E(me.title)} · ${isAdmin ? 'Admin' : 'Staff'}</small></div><a href="../dashboard.html" id="asClient">View client portal (demo client)</a><button type="button" id="outBtn">${I('out')} Sign out</button>`;
+  $('mePop').innerHTML = `<div class="who"><b>${E(me.name)}</b><small class="muted">${E(me.title)} · ${isAdmin ? 'Admin' : 'Staff'}</small></div>${DB.live ? '' : '<a href="../dashboard.html" id="asClient">View client portal (demo client)</a>'}<button type="button" id="outBtn">${I('out')} Sign out</button>`;
   $('outBtn').onclick = Auth.logout;
-  $('asClient').onclick = e => { e.preventDefault(); sessionStorage.setItem('rosl.portal.session', JSON.stringify({ id: 'c-1', kind: 'client' })); location.href = '../dashboard.html'; };
+  if (!DB.live) $('asClient').onclick = e => { e.preventDefault(); sessionStorage.setItem('rosl.portal.session', JSON.stringify({ id: 'c-1', kind: 'client' })); location.href = '../dashboard.html'; };
   $('meBtn').onclick = e => { e.stopPropagation(); $('mePop').classList.toggle('open'); };
   document.addEventListener('click', e => { if (!e.target.closest('.pop')) $('mePop').classList.remove('open'); });
 
@@ -125,7 +125,8 @@
       <div class="f"><label for="j-stage">Tracking status (client sees this)</label><select id="j-stage">${DB.STAGES.map((t, i) => `<option value="${i}">${i + 1}. ${t}</option>`).join('')}</select></div>
       <label class="check"><input type="checkbox" id="j-delay" ${s && s.delayed ? 'checked' : ''}> Mark as delayed</label>
       <div class="row2"><div class="f"><label for="j-sell">Sell (charge client) $</label><input id="j-sell" type="number" min="0" value="${v('sell', 0)}"></div><div class="f"><label for="j-buy">Buy (agent + carrier) $</label><input id="j-buy" type="number" min="0" value="${v('buy', 0)}"></div></div>
-      <div class="f"><label>Documents available to client</label><div class="docs">${DB.DOCS.map(d => `<label class="check" style="font-size:12px;width:48%"><input type="checkbox" name="jdoc" value="${E(d)}" ${s && s.docs.includes(d) ? 'checked' : ''}> ${E(d)}</label>`).join('')}</div><small>Live version: upload the actual PDF here and the client downloads it.</small></div>
+      <div class="f"><label>Documents available to client</label><div class="docs">${DB.DOCS.map(d => `<label class="check" style="font-size:12px;width:48%"><input type="checkbox" name="jdoc" value="${E(d)}" ${s && s.docs.includes(d) ? 'checked' : ''}> ${E(d)}</label>`).join('')}</div></div>
+      <div class="f"><label for="j-file">Upload a document for the client</label><div class="row2"><select id="j-ftype">${DB.DOCS.concat(['Invoice', 'Other']).map(d => `<option>${E(d)}</option>`).join('')}</select><input id="j-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.xls,.xlsx,.doc,.docx"></div><small>The client can download it from their dashboard. Upload a new file to replace the old one.</small></div>
       <div class="f"><label for="j-req">Ask the client for a document</label><input id="j-req" placeholder="e.g. Submit Packing List"><small>${s && s.pending.length ? 'Currently waiting for: ' + s.pending.map(E).join(', ') : 'Shows in their “Actions Required”.'}</small></div>
       <div class="actions"><button class="b" type="button" id="jCancel">Cancel</button><button class="b or lg">${s ? 'Save changes' : 'Create job'}</button></div></form>`;
     if (dlg.open) dlg.close(); dlg.className = 'drawer'; dlg.showModal();
@@ -133,9 +134,12 @@
     set('j-client', s ? s.clientId : r.clientId); set('j-owner', s ? s.owner : me.id); set('j-pol', s ? s.pol : r.pol || 'PKKHI'); set('j-pod', s ? s.pod : r.pod || 'AEJEA');
     set('j-dir', s ? s.dir : 'EXPORT'); set('j-mode', s ? s.mode : r.mode || 'FCL by Sea'); set('j-stage', s ? s.stage : 0);
     $('jCancel').onclick = close;
-    $('jf').onsubmit = e => {
+    $('jf').onsubmit = async e => {
       e.preventDefault();
-      const x = s || { id: 's' + Date.now(), booking: DB.nextBooking(), docs: [], pending: [], history: [] };
+      const btn = e.target.querySelector('.or'); btn.disabled = true;
+      let x;
+      try { x = s || { id: 's' + Date.now(), booking: await DB.nextBooking(), docs: [], pending: [], history: [] }; }
+      catch (err) { btn.disabled = false; UI.toast('Couldn’t get a booking number: ' + err.message); return; }
       const prevStage = s ? s.stage : -1;
       Object.assign(x, {
         clientId: s ? s.clientId : $('j-client').value, owner: $('j-owner').value, pol: $('j-pol').value, pod: $('j-pod').value, dir: $('j-dir').value,
@@ -148,6 +152,13 @@
       if (!s) { D.shipments.push(x); if (fromReq) fromReq.status = 'Booked'; }
       if (x.stage !== prevStage) DB.log(`#${x.booking} → ${DB.STAGES[x.stage]}`, `${company(x.clientId)} · updated by ${me.name}`, 'blue');
       if (x.buy > x.sell && x.sell > 0 && !D.approvals.some(a => a.ref === x.id && a.status === 'Pending')) D.approvals.push({ id: 'a' + Date.now(), ref: x.id, title: `Loss-making job #${x.booking}`, detail: `${me.name} · ${company(x.clientId)} · sell ${UI.money(x.sell)} vs buy ${UI.money(x.buy)}`, status: 'Pending' });
+      const file = $('j-file').files[0];
+      if (file) {
+        if (file.size > 10 * 1024 * 1024) { btn.disabled = false; UI.toast('That file is over 10 MB.'); return; }
+        await DB.save();
+        try { await DB.uploadDoc(x, $('j-ftype').value, file, null, false); }
+        catch (err) { btn.disabled = false; UI.toast('Upload failed: ' + err.message); return; }
+      }
       DB.save(); close(); UI.toast(s ? 'Saved — the client sees the update now.' : `Job #${x.booking} created.`); route();
     };
   }
@@ -202,14 +213,15 @@
       <div class="f"><label>Access level</label><div class="choice">${Object.entries(ACCESS).map(([k, l], i) => `<label><input type="radio" name="acc" value="${k}"${i ? '' : ' checked'}>${l}<small>${{ full: 'Everything', tracking: 'No prices', finance: 'Invoices only' }[k]}</small></label>`).join('')}</div></div>
       <div class="actions"><button class="b" type="button" id="uCancel">Cancel</button><button class="b or lg">Create login</button></div></form>`);
     $('uCancel').onclick = close;
-    $('uf').onsubmit = e => {
+    $('uf').onsubmit = async e => {
       e.preventDefault();
-      const email = $('u-email').value.trim().toLowerCase();
-      if (D.users.some(u => u.email.toLowerCase() === email)) { UI.toast('A login with that email already exists.'); return; }
-      const pw = Auth.tempPassword();
-      const u = { id: 'c-' + Date.now(), clientId: $('u-co').value, name: $('u-name').value.trim(), email, password: pw, role: 'client', access: body.querySelector('[name=acc]:checked').value, status: 'Invited', lastLogin: null, mustChange: true };
-      D.users.push(u); DB.log(`Login created for ${company(u.clientId)}`, `${u.name} · by ${me.name}`, 'orange');
-      shareBox(u, pw); route();
+      const u = { clientId: $('u-co').value, name: $('u-name').value.trim(), email: $('u-email').value.trim().toLowerCase(), access: body.querySelector('[name=acc]:checked').value };
+      const btn = e.target.querySelector('.or'); btn.disabled = true; btn.textContent = 'Creating…';
+      try {
+        const r = await DB.userAdmin('create_client_user', u);
+        if (!DB.live) DB.log(`Login created for ${company(u.clientId)}`, `${u.name} · by ${me.name}`, 'orange');
+        shareBox(u, r.tempPassword); route();
+      } catch (err) { btn.disabled = false; btn.textContent = 'Create login'; UI.toast(err.message); }
     };
   }
 
@@ -222,7 +234,7 @@
     $('cCancel').onclick = close;
     $('cf').onsubmit = e => {
       e.preventDefault();
-      const id = String(Math.max(...D.clients.map(c => +c.id)) + 1);
+      const id = String(D.clients.length ? Math.max(...D.clients.map(c => +c.id || 0)) + 1 : 1001);
       D.clients.push({ id, company: $('c-name').value.trim(), status: 'Active', manager: $('c-mgr').value, terms: $('c-terms').value });
       DB.save(); close(); UI.toast('Company added — now create a login for them.'); route(); userForm(); $('u-co').value = id;
     };
@@ -235,35 +247,96 @@
       <div class="btns"><button class="b" type="button" id="m-save">Save access</button><button class="b" type="button" id="m-reset">Reset password</button>
         ${isAdmin ? `<button class="b ${u.status === 'Suspended' ? '' : 'danger'}" type="button" id="m-sus">${u.status === 'Suspended' ? 'Re-activate' : 'Suspend access'}</button><button class="b danger" type="button" id="m-del">Delete login</button>` : ''}</div>
       ${isAdmin ? '' : '<small class="muted">Only an admin can suspend or delete a login.</small>'}</div>`);
-    $('m-save').onclick = () => { u.access = $('m-acc').value; DB.save(); close(); UI.toast('Access updated.'); route(); };
-    $('m-reset').onclick = () => { const pw = Auth.tempPassword(); u.password = pw; u.mustChange = true; if (u.status !== 'Suspended') u.status = 'Invited'; DB.save(); shareBox(u, pw); route(); };
+    const act = async (action, extra, done) => {
+      body.querySelectorAll('button').forEach(b => b.disabled = true);
+      try { const r = await DB.userAdmin(action, Object.assign({ userId: u.id }, extra)); done(r); route(); }
+      catch (err) { body.querySelectorAll('button').forEach(b => b.disabled = false); UI.toast(err.message); }
+    };
+    $('m-save').onclick = () => act('set_access', { access: $('m-acc').value }, () => { close(); UI.toast('Access updated.'); });
+    $('m-reset').onclick = () => act('reset_password', {}, r => shareBox(u, r.tempPassword));
     if (isAdmin) {
-      $('m-sus').onclick = () => { u.status = u.status === 'Suspended' ? (u.lastLogin ? 'Active' : 'Invited') : 'Suspended'; DB.log(`${u.name} ${u.status === 'Suspended' ? 'suspended' : 're-activated'}`, `${c.company} · by ${me.name}`, u.status === 'Suspended' ? 'red' : 'green'); close(); route(); };
-      $('m-del').onclick = () => { if (confirm(`Delete ${u.name}'s login? They will no longer be able to sign in.`)) { D.users.splice(D.users.indexOf(u), 1); DB.save(); close(); route(); } };
+      const suspended = u.status === 'Suspended';
+      $('m-sus').onclick = () => act(suspended ? 'reactivate' : 'suspend', {}, () => {
+        if (!DB.live) DB.log(`${u.name} ${suspended ? 're-activated' : 'suspended'}`, `${c.company} · by ${me.name}`, suspended ? 'green' : 'red');
+        close(); UI.toast(suspended ? 'Access restored.' : 'Access suspended — they can no longer sign in.');
+      });
+      $('m-del').onclick = () => { if (confirm(`Delete ${u.name}'s login? They will no longer be able to sign in.`)) act('delete_user', {}, () => { close(); UI.toast('Login deleted.'); }); };
     }
   }
 
   /* ---------- finance ---------- */
   function finance() {
     const inv = D.invoices.slice().sort((a, b) => a.due.localeCompare(b.due));
-    view.innerHTML = `<article class="card"><div class="hd"><h3>Client receivables</h3></div>
+    view.innerHTML = `<article class="card"><div class="hd"><h3>Client receivables</h3><button class="b or" type="button" id="newInv">${I('plus')} New invoice</button></div>
       <div class="tbl-wrap"><table><thead><tr><th>Invoice</th><th>Client</th><th>Booking</th><th class="right">Amount</th><th class="right">Received</th><th class="right">Balance</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
       ${inv.map(v => { const s = DB.shipment(v.shipmentId), b = bal(v), st = b <= 0 ? ['paid', 'Paid'] : overdue(v) ? ['overdue', `Overdue ${-UI.days(v.due)}d`] : v.paid ? ['due', 'Advance paid'] : ['due', 'Unpaid'];
         return `<tr><td><b>${E(v.id)}</b></td><td>${E(company(v.clientId))}</td><td>#${E(s ? s.booking : '')}</td><td class="right num">${UI.money(v.amount)}</td><td class="right num">${UI.money(v.paid)}</td><td class="right num"><b>${UI.money(b)}</b></td><td>${UI.short(v.due)}</td><td><span class="badge ${st[0]}">${st[1]}</span></td><td class="right" style="white-space:nowrap">${b > 0 ? `<button class="b" type="button" data-remind="${E(v.id)}">Remind</button> <button class="b or" type="button" data-recv="${E(v.id)}">Record payment</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div></article>
-      <article class="card" style="margin-top:12px"><div class="hd"><h3>Agent &amp; carrier payables</h3></div>
+      <article class="card" style="margin-top:12px"><div class="hd"><h3>Agent &amp; carrier payables</h3><button class="b" type="button" id="newAp">${I('plus')} New payable</button></div>
       <div class="tbl-wrap"><table><thead><tr><th>Ref</th><th>Agent</th><th>Booking</th><th class="right">Amount</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
       ${D.payables.slice().sort((a, b) => a.due.localeCompare(b.due)).map(p => { const s = DB.shipment(p.shipmentId); return `<tr><td><b>${E(p.id)}</b></td><td>${E(p.agent)}</td><td>#${E(s ? s.booking : '')}</td><td class="right num">${UI.money(p.amount)}</td><td>${UI.short(p.due)}</td><td><span class="badge ${p.status === 'Paid' ? 'paid' : p.status === 'Awaiting approval' ? 'requested' : 'sent'}">${E(p.status)}</span></td><td class="right">${p.status !== 'Paid' && isAdmin ? `<button class="b" type="button" data-paid="${E(p.id)}">Mark paid</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div></article>`;
+    financeForms();
+  }
+
+  function financeForms() {
+    const shipOpts = D.shipments.slice().sort((a, b) => b.booking.localeCompare(a.booking)).map(x => `<option value="${x.id}">#${E(x.booking)} · ${E(company(x.clientId))}</option>`).join('');
+    $('newInv').onclick = () => {
+      open(`<form id="if"><h2>New invoice</h2>
+        <div class="row2"><div class="f"><label for="i-id">Invoice no.</label><input id="i-id" required placeholder="INV-1150"></div><div class="f"><label for="i-ship">Booking</label><select id="i-ship" required>${shipOpts}</select></div></div>
+        <div class="row2"><div class="f"><label for="i-amt">Amount $</label><input id="i-amt" type="number" min="0" step="0.01" required></div><div class="f"><label for="i-paid">Advance already received $</label><input id="i-paid" type="number" min="0" step="0.01" value="0"></div></div>
+        <div class="f"><label for="i-due">Balance due date</label><input id="i-due" type="date" required></div>
+        <div class="actions"><button class="b" type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="b or lg">Create invoice</button></div></form>`);
+      $('if').onsubmit = ev => {
+        ev.preventDefault();
+        const id = $('i-id').value.trim(), sh = DB.shipment($('i-ship').value);
+        if (D.invoices.some(v => v.id === id)) { UI.toast('That invoice number already exists.'); return; }
+        D.invoices.push({ id, clientId: sh.clientId, shipmentId: sh.id, amount: +$('i-amt').value, paid: Math.min(+$('i-paid').value || 0, +$('i-amt').value), due: $('i-due').value, issued: today() });
+        close(); UI.toast('Invoice created — the client sees it now. Upload the PDF from the job.'); route();
+      };
+    };
+    $('newAp').onclick = () => {
+      open(`<form id="pf"><h2>New agent / carrier payable</h2>
+        <div class="row2"><div class="f"><label for="p-id">Reference</label><input id="p-id" required placeholder="AP-320"></div><div class="f"><label for="p-ship">Booking</label><select id="p-ship">${shipOpts}</select></div></div>
+        <div class="f"><label for="p-agent">Agent / carrier</label><input id="p-agent" required></div>
+        <div class="row2"><div class="f"><label for="p-amt">Amount $</label><input id="p-amt" type="number" min="0" step="0.01" required></div><div class="f"><label for="p-due">Due date</label><input id="p-due" type="date" required></div></div>
+        <label class="check"><input type="checkbox" id="p-appr" ${isAdmin ? '' : 'checked disabled'}> Needs admin approval before paying</label>
+        <div class="actions"><button class="b" type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="b or lg">Add payable</button></div></form>`);
+      $('pf').onsubmit = ev => {
+        ev.preventDefault();
+        const id = $('p-id').value.trim(); if (D.payables.some(p => p.id === id)) { UI.toast('That reference already exists.'); return; }
+        const needs = $('p-appr').checked, sh = DB.shipment($('p-ship').value);
+        D.payables.push({ id, agent: $('p-agent').value.trim(), shipmentId: sh ? sh.id : null, amount: +$('p-amt').value, due: $('p-due').value, status: needs ? 'Awaiting approval' : 'Scheduled' });
+        if (needs) D.approvals.push({ id: 'a' + Date.now(), ref: id, title: `Agent payment ${UI.money(+$('p-amt').value)} — ${$('p-agent').value.trim()}`, detail: `${me.name} · ${sh ? 'Booking #' + sh.booking : ''} · ref ${id}`, status: 'Pending' });
+        close(); UI.toast('Payable added.'); route();
+      };
+    };
   }
 
   /* ---------- team ---------- */
   function team() {
-    view.innerHTML = `<article class="card"><div class="hd"><h3>Team &amp; roles</h3></div>
+    view.innerHTML = `<article class="card"><div class="hd"><h3>Team &amp; roles</h3>${isAdmin ? `<button class="b or" type="button" id="newStaff">${I('plus')} Add team member</button>` : ''}</div>
       <div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th class="right">Open jobs</th><th>Clients managed</th></tr></thead><tbody>
       ${D.staff.map(s => `<tr><td>${ava(s.id)}<small style="margin-left:30px">${E(s.title)}</small></td><td>${E(s.email)}</td><td><span class="badge ${s.role === 'admin' ? 'quoted' : 'done'}">${s.role === 'admin' ? 'Admin' : 'Staff'}</span></td><td class="right">${active().filter(x => x.owner === s.id).length}</td><td>${D.clients.filter(c => c.manager === s.id).map(c => E(c.company)).join(', ') || '—'}</td></tr>`).join('')}
       </tbody></table></div>
       <div class="cols" style="grid-template-columns:1fr 1fr"><div class="note"><b>Staff</b> can manage jobs, documents, booking requests and create client logins.</div><div class="note warn"><b>Admin</b> can also approve quotes and payments, record agent payments, and suspend or delete client logins.</div></div></article>`;
+    if (isAdmin) $('newStaff').onclick = () => {
+      open(`<form id="sf"><h2>Add team member</h2>
+        <div class="row2"><div class="f"><label for="s-name">Name</label><input id="s-name" required></div><div class="f"><label for="s-email">Work email</label><input id="s-email" type="email" required placeholder="name@royalosl.com"></div></div>
+        <div class="row2"><div class="f"><label for="s-title">Job title</label><input id="s-title" placeholder="e.g. Documentation"></div><div class="f"><label for="s-role">Role</label><select id="s-role"><option value="staff">Staff</option><option value="admin">Admin</option></select></div></div>
+        <div class="actions"><button class="b" type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="b or lg">Create login</button></div></form>`);
+      $('sf').onsubmit = async ev => {
+        ev.preventDefault();
+        const p = { name: $('s-name').value.trim(), email: $('s-email').value.trim().toLowerCase(), title: $('s-title').value.trim(), role: $('s-role').value };
+        try {
+          const r = await DB.userAdmin('create_staff', p);
+          open(`<div class="in"><h2>Login ready for ${E(p.name)}</h2><div class="note warn">Copy this now — it is not shown again.</div><div class="secret">Sign in: ${E(portalUrl())}?staff
+Email: ${E(p.email)}
+Temporary password: ${E(r.tempPassword)}</div></div>`);
+          route();
+        } catch (err) { UI.toast(err.message); }
+      };
+    };
   }
 
   /* ---------- router + delegated actions ---------- */
@@ -281,7 +354,7 @@
     if (row && !e.target.closest('button,a')) return jobForm(row.dataset.job);
     const t = e.target.closest('button'); if (!t) return;
     const d = t.dataset;
-    if (d.appr) { const a = D.approvals.find(x => x.id === d.appr); a.status = d.v; if (d.v === 'Approved' && a.title.startsWith('Agent payment')) { const p = D.payables.find(x => x.status === 'Awaiting approval'); if (p) p.status = 'Scheduled'; } DB.log(`${d.v}: ${a.title}`, `by ${me.name}`, d.v === 'Approved' ? 'green' : 'red'); UI.toast(d.v + '.'); route(); }
+    if (d.appr) { const a = D.approvals.find(x => x.id === d.appr); a.status = d.v; if (d.v === 'Approved' && a.title.startsWith('Agent payment')) { const p = D.payables.find(x => x.id === a.ref && x.status === 'Awaiting approval') || D.payables.find(x => x.status === 'Awaiting approval'); if (p) p.status = 'Scheduled'; } DB.log(`${d.v}: ${a.title}`, `by ${me.name}`, d.v === 'Approved' ? 'green' : 'red'); UI.toast(d.v + '.'); route(); }
     else if (d.remind) { const v = D.invoices.find(x => x.id === d.remind); DB.log(`Payment reminder sent`, `${company(v.clientId)} · ${v.id}`, 'orange'); UI.toast(`Reminder sent to ${company(v.clientId)}.`); }
     else if (d.rq) { const r = D.requests.find(x => x.id === d.rq); r.status = d.v; UI.toast(`Request ${d.v.toLowerCase()}.`); route(); }
     else if (d.convert) { jobForm(null, D.requests.find(x => x.id === d.convert)); }
@@ -294,6 +367,6 @@
     }
   });
 
-  if (location.hash === '#team' && !isAdmin) location.hash = '#overview';
+  DB.onChange = route;
   route();
-})();
+})().catch(e => { if (e.message !== 'redirect') { console.error(e); document.body.insertAdjacentHTML('afterbegin', '<div class="demo">Something went wrong loading the admin panel. Please refresh.</div>'); } });

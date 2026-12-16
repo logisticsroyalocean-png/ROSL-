@@ -1,10 +1,10 @@
 /* Royal Ocean — client dashboard */
-(function () {
-  const me = Auth.require(['client']);
+(async function () {
+  const me = await Auth.require(['client']);
   UI.demoBanner('Changes you make here show up in the staff admin panel in this same browser.');
-  const D = DB.data, E = UI.esc, I = UI.icon;
+  const D = new Proxy({}, { get: (_, k) => DB.data[k] }), E = UI.esc, I = UI.icon;
   const client = DB.client(me.clientId);
-  const manager = DB.staff(client.manager);
+  const manager = DB.staff(client.manager) || { name: 'Royal Ocean team', title: 'Customer service', email: '' };
   const can = {
     track: me.access !== 'finance',
     finance: me.access !== 'tracking',
@@ -179,7 +179,8 @@
         const st = bal <= 0 ? ['paid', 'Paid'] : od ? ['overdue', 'Overdue'] : v.paid > 0 ? ['due', 'Advance paid'] : ['due', 'Unpaid'];
         return `<tr><td><b>${E(v.id)}</b><small>Issued ${UI.short(v.issued)}</small></td><td>#${E(s ? s.booking : '')}</td><td class="right num">${UI.money(v.amount)}</td><td class="right num">${UI.money(v.paid)}</td><td class="right num"><b>${UI.money(bal)}</b></td><td>${UI.short(v.due)}</td><td><span class="badge ${st[0]}">${st[1]}</span></td><td class="right"><button class="b" type="button" data-inv="${E(v.id)}">${I('dl')} PDF</button>${bal > 0 ? ` <button class="b or" type="button" data-pay="${E(v.id)}">Pay</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">No invoices yet.</td></tr>'}
       </tbody></table></div>`;
-    $('stmt').onclick = () => UI.download('Account statement — ' + client.company, 'ALL');
+    $('stmt').onclick = () => csv(`royal-ocean-statement-${client.id}.csv`, [['Invoice', 'Booking', 'Issued', 'Due', 'Amount', 'Paid', 'Balance']]
+      .concat(inv.map(v => [v.id, (DB.shipment(v.shipmentId) || {}).booking || '', v.issued, v.due, v.amount, v.paid, v.amount - v.paid])));
   }
 
   /* ---------- dialogs ---------- */
@@ -207,14 +208,15 @@
       <div class="f"><label for="df">File</label><input id="df" type="file" required accept=".pdf,.jpg,.jpeg,.png,.xls,.xlsx,.doc,.docx"><small>PDF, image, Excel or Word · max 10 MB</small></div>
       <div class="f"><label for="dn">Note for your account manager (optional)</label><textarea id="dn" rows="2"></textarea></div>
       <div class="actions"><button class="b" type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="b or lg">Upload</button></div></form>`);
-    $('upForm').onsubmit = e => {
+    $('upForm').onsubmit = async e => {
       e.preventDefault();
       const f = $('df').files[0]; if (!f) return;
       if (f.size > 10 * 1024 * 1024) { UI.toast('That file is over 10 MB.'); return; }
-      const t = $('dt').value;
-      if (!s.docs.includes(t) && t !== 'Other') s.docs.push(t);
-      const key = t.toLowerCase().split(' ')[0];
-      s.pending = (s.pending || []).filter(p => !(docName ? p === docName : p.toLowerCase().includes(key)));
+      const t = $('dt').value, key = t.toLowerCase().split(' ')[0];
+      const resolve = docName || (s.pending || []).find(p => p.toLowerCase().includes(key)) || null;
+      const btn = e.target.querySelector('.or'); btn.disabled = true; btn.textContent = 'Uploading…';
+      try { await DB.uploadDoc(s, t, f, resolve, true); }
+      catch (err) { btn.disabled = false; btn.textContent = 'Upload'; UI.toast('Upload failed: ' + err.message); return; }
       DB.log(`${client.company} uploaded a file`, `${t} · #${s.booking} · ${f.name}`, 'blue');
       dlg.close(); UI.toast(`${t} uploaded. Your account manager has been notified.`); render();
     };
@@ -256,20 +258,23 @@
       <div class="f"><label for="c0">Current password</label><input id="c0" type="password" required autocomplete="current-password"></div>
       <div class="f"><label for="c1">New password</label><input id="c1" type="password" minlength="8" required autocomplete="new-password"><small>At least 8 characters.</small></div>
       <div class="actions"><button class="b" type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="b or lg">Save</button></div></form>`);
-    $('cpForm').onsubmit = e => {
+    $('cpForm').onsubmit = async e => {
       e.preventDefault();
-      const u = D.users.find(x => x.id === me.id);
-      if (u.password !== $('c0').value) { UI.toast('Current password is not correct.'); return; }
-      Auth.setPassword(me.id, $('c1').value); dlg.close(); UI.toast('Password updated.');
+      const r = await Auth.changePassword($('c0').value, $('c1').value);
+      if (!r.ok) { UI.toast(r.error); return; }
+      dlg.close(); UI.toast('Password updated.');
     };
   }
 
   function downloadCsv() {
     const rows = [['Booking', 'Direction', 'From', 'To', 'Container type', 'Qty', 'Mode', 'ETD', 'ETA', 'Status']]
       .concat(mine().map(s => [s.booking, s.dir, DB.port(s.pol).name, DB.port(s.pod).name, s.type, s.qty, s.mode, s.etd, s.eta, DB.status(s).label]));
+    csv(`royal-ocean-shipments-${client.id}.csv`, rows);
+  }
+  function csv(name, rows) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' }));
-    a.download = `royal-ocean-shipments-${client.id}.csv`; a.click();
+    a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(c => `"${String(c == null ? '' : c).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   /* ---------- delegated clicks ---------- */
@@ -278,8 +283,8 @@
     if (t.dataset.track) track(t.dataset.track);
     else if (t.dataset.up) upload(t.dataset.up, t.dataset.doc);
     else if (t.dataset.rebook) rebook(t.dataset.rebook, !!t.dataset.edit);
-    else if (t.dataset.dl) UI.download(t.dataset.dl, t.dataset.b);
-    else if (t.dataset.inv) UI.download('Invoice ' + t.dataset.inv, t.dataset.inv);
+    else if (t.dataset.dl) { const s = D.shipments.find(x => x.booking === t.dataset.b); if (s) DB.openDoc(s, t.dataset.dl).catch(err => UI.toast(err.message)); }
+    else if (t.dataset.inv) { const v = D.invoices.find(x => x.id === t.dataset.inv), s = v && DB.shipment(v.shipmentId); if (s) DB.openDoc(s, 'Invoice').catch(err => UI.toast(err.message)); else UI.toast('Ask your account manager for this invoice PDF.'); }
     else if (t.dataset.pay) open(`<div class="in"><h2>Pay ${E(t.dataset.pay)}</h2><p>Please transfer to:</p><div class="secret">Royal Ocean Shipping &amp; Logistics PVT LTD
 Bank: [your bank name]
 IBAN: [your IBAN]
@@ -293,5 +298,6 @@ Reference: ${E(t.dataset.pay)}</div><p class="muted">Send the transfer slip to $
     tabLabels(); panelShipments(); panelRebook(); panelFinance();
     if (!can.track) ['ongoing', 'ports', 'actions', 'searchCard'].forEach(id => $(id).hidden = true);
   }
+  DB.onChange = render;
   render();
-})();
+})().catch(e => { if (e.message !== 'redirect') { console.error(e); document.body.insertAdjacentHTML('afterbegin', '<div class="demo">Something went wrong loading your dashboard. Please refresh, or contact Royal Ocean.</div>'); } });

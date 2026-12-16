@@ -1,0 +1,288 @@
+-- Royal Ocean portal — Supabase schema
+-- Run once in Supabase: Dashboard → SQL Editor → New query → paste → Run.
+-- Safe to re-run: objects are created "if not exists" / replaced.
+--
+-- Security model (enforced by the database, not the web page):
+--   admin  : everything, incl. approvals, agent payments, suspending client logins
+--   staff  : all jobs, clients, requests, invoices; cannot approve or pay agents
+--   client : only rows of their own company; "tracking" users see no invoices;
+--            never see buying costs (kept in shipment_costs, staff-only)
+
+create extension if not exists pgcrypto;
+
+-- ───────────────────────── tables ─────────────────────────
+create table if not exists public.clients (
+  id        text primary key,                      -- client ID shown in the portal, e.g. 5732
+  company   text not null,
+  status    text not null default 'Active' check (status in ('Active','Suspended')),
+  manager   uuid,                                  -- staff profile id
+  terms     text not null default '50% advance · balance on arrival',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.profiles (
+  id         uuid primary key references auth.users(id) on delete cascade,
+  email      text not null,
+  name       text not null default '',
+  role       text not null default 'none' check (role in ('admin','staff','client','none')),
+  client_id  text references public.clients(id) on delete set null,
+  access     text not null default 'full' check (access in ('full','tracking','finance')),
+  status     text not null default 'Invited' check (status in ('Active','Invited','Suspended')),
+  must_change boolean not null default true,
+  last_login date,
+  title      text,
+  color      text default '#4d6dd6',
+  created_at timestamptz not null default now()
+);
+alter table public.clients drop constraint if exists clients_manager_fkey;
+alter table public.clients add constraint clients_manager_fkey foreign key (manager) references public.profiles(id) on delete set null;
+
+create sequence if not exists public.booking_seq start 2500;
+
+create table if not exists public.shipments (
+  id        text primary key default gen_random_uuid()::text,
+  booking   text not null unique,
+  client_id text not null references public.clients(id) on delete restrict,
+  dir       text not null default 'EXPORT' check (dir in ('IMPORT','EXPORT')),
+  mode      text not null default 'FCL by Sea',
+  type      text not null default '40ft High Cube',
+  qty       int  not null default 1 check (qty > 0),
+  pol       text not null,
+  pod       text not null,
+  etd       date,
+  eta       date,
+  stage     int  not null default 0 check (stage between 0 and 6),
+  delayed   boolean not null default false,
+  vessel    text default '',
+  container text default '',
+  owner     uuid references public.profiles(id) on delete set null,
+  sell      numeric(12,2) not null default 0,       -- what the client pays (client may see)
+  docs      text[] not null default '{}',           -- document types available
+  pending   text[] not null default '{}',           -- documents requested from the client
+  created_at timestamptz not null default now()
+);
+
+-- buying cost lives apart so clients can never read it
+create table if not exists public.shipment_costs (
+  shipment_id text primary key references public.shipments(id) on delete cascade,
+  buy numeric(12,2) not null default 0
+);
+
+create table if not exists public.invoices (
+  id          text primary key,
+  client_id   text not null references public.clients(id) on delete restrict,
+  shipment_id text references public.shipments(id) on delete set null,
+  amount      numeric(12,2) not null check (amount >= 0),
+  paid        numeric(12,2) not null default 0 check (paid >= 0),
+  due         date not null,
+  issued      date not null default current_date
+);
+
+create table if not exists public.payables (
+  id          text primary key,
+  agent       text not null,
+  shipment_id text references public.shipments(id) on delete set null,
+  amount      numeric(12,2) not null,
+  due         date not null,
+  status      text not null default 'Scheduled' check (status in ('Awaiting approval','Scheduled','Paid'))
+);
+
+create table if not exists public.approvals (
+  id     text primary key default gen_random_uuid()::text,
+  ref    text,
+  title  text not null,
+  detail text not null default '',
+  status text not null default 'Pending' check (status in ('Pending','Approved','Rejected')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.requests (
+  id            text primary key default gen_random_uuid()::text,
+  client_id     text not null references public.clients(id) on delete cascade,
+  from_shipment text references public.shipments(id) on delete set null,
+  pol   text not null,
+  pod   text not null,
+  type  text not null,
+  qty   int  not null default 1 check (qty > 0),
+  mode  text not null,
+  ready date,
+  notes text default '',
+  status text not null default 'Requested' check (status in ('Requested','Quoted','Booked','Declined')),
+  created date not null default current_date,
+  created_by uuid default auth.uid()
+);
+
+create table if not exists public.activity (
+  id  bigserial primary key,
+  t   text not null,
+  d   text not null default '',
+  c   text not null default 'blue',
+  at  timestamptz not null default now(),
+  actor uuid default auth.uid()
+);
+
+create index if not exists shipments_client_idx on public.shipments(client_id);
+create index if not exists invoices_client_idx on public.invoices(client_id);
+create index if not exists requests_client_idx on public.requests(client_id);
+create index if not exists profiles_client_idx on public.profiles(client_id);
+
+-- ───────────────────── helper functions ─────────────────────
+-- SECURITY DEFINER so they can read profiles without tripping RLS recursion.
+create or replace function public.my_role() returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((select role from profiles where id = auth.uid()), 'none')
+$$;
+
+create or replace function public.is_staff() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.my_role() in ('admin','staff')
+$$;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.my_role() = 'admin'
+$$;
+
+-- The signed-in client's company — NULL if not a client, or if the login or company is suspended.
+create or replace function public.my_client_id() returns text
+language sql stable security definer set search_path = public as $$
+  select p.client_id from profiles p join clients c on c.id = p.client_id
+  where p.id = auth.uid() and p.role = 'client' and p.status <> 'Suspended' and c.status <> 'Suspended'
+$$;
+
+create or replace function public.my_access() returns text
+language sql stable security definer set search_path = public as $$
+  select access from profiles where id = auth.uid()
+$$;
+
+-- New auth user → profile row. Role/company come from app_metadata, which only
+-- the server (service role) can set — users cannot give themselves a role.
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into profiles (id, email, name, role, client_id)
+  values (
+    new.id, new.email,
+    coalesce(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)),
+    coalesce(new.raw_app_meta_data->>'role', 'none'),
+    new.raw_app_meta_data->>'client_id'
+  )
+  on conflict (id) do nothing;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ─────────────── RPCs the web page is allowed to call ───────────────
+create or replace function public.next_booking() returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_staff() then raise exception 'not allowed'; end if;
+  return nextval('public.booking_seq')::text;
+end $$;
+
+-- A client uploaded a file: mark the document type as available and clear the request.
+create or replace function public.client_upload_doc(p_shipment text, p_doc text, p_resolve text)
+returns void language plpgsql security definer set search_path = public as $$
+declare cid text := public.my_client_id();
+begin
+  if cid is null or public.my_access() = 'finance' then raise exception 'not allowed'; end if;
+  update shipments s set
+    docs = case when p_doc = 'Other' or p_doc = any(s.docs) then s.docs else s.docs || p_doc end,
+    pending = case when p_resolve is null then s.pending else array_remove(s.pending, p_resolve) end
+  where s.id = p_shipment and s.client_id = cid;
+  if not found then raise exception 'shipment not found'; end if;
+end $$;
+
+create or replace function public.mark_login() returns void
+language sql security definer set search_path = public as $$
+  update profiles set last_login = current_date where id = auth.uid() and status <> 'Suspended';
+$$;
+
+create or replace function public.password_changed() returns void
+language sql security definer set search_path = public as $$
+  update profiles set must_change = false,
+    status = case when status = 'Invited' then 'Active' else status end
+  where id = auth.uid();
+$$;
+
+revoke all on function public.next_booking(), public.client_upload_doc(text,text,text), public.mark_login(), public.password_changed() from public, anon;
+grant execute on function public.next_booking(), public.client_upload_doc(text,text,text), public.mark_login(), public.password_changed() to authenticated;
+
+-- ───────────────────── row level security ─────────────────────
+alter table public.clients        enable row level security;
+alter table public.profiles       enable row level security;
+alter table public.shipments      enable row level security;
+alter table public.shipment_costs enable row level security;
+alter table public.invoices       enable row level security;
+alter table public.payables       enable row level security;
+alter table public.approvals      enable row level security;
+alter table public.requests       enable row level security;
+alter table public.activity       enable row level security;
+
+do $$ declare r record; begin
+  for r in select policyname, tablename from pg_policies where schemaname = 'public' loop
+    execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
+  end loop;
+end $$;
+
+-- clients
+create policy clients_read  on public.clients for select to authenticated using (public.is_staff() or id = public.my_client_id());
+create policy clients_write on public.clients for insert to authenticated with check (public.is_staff());
+create policy clients_edit  on public.clients for update to authenticated using (public.is_staff()) with check (public.is_staff());
+
+-- profiles: yourself, everyone for staff, and staff contact cards for clients.
+-- No insert/update/delete policies: changes go through the manage-users function.
+create policy profiles_read on public.profiles for select to authenticated
+  using (id = auth.uid() or public.is_staff() or role in ('admin','staff'));
+
+-- shipments
+create policy shipments_read  on public.shipments for select to authenticated using (public.is_staff() or client_id = public.my_client_id());
+create policy shipments_ins   on public.shipments for insert to authenticated with check (public.is_staff());
+create policy shipments_upd   on public.shipments for update to authenticated using (public.is_staff()) with check (public.is_staff());
+create policy shipments_del   on public.shipments for delete to authenticated using (public.is_admin());
+
+create policy costs_all on public.shipment_costs for all to authenticated using (public.is_staff()) with check (public.is_staff());
+
+-- invoices: tracking-only client users can't see money
+create policy invoices_read on public.invoices for select to authenticated
+  using (public.is_staff() or (client_id = public.my_client_id() and public.my_access() in ('full','finance')));
+create policy invoices_ins on public.invoices for insert to authenticated with check (public.is_staff());
+create policy invoices_upd on public.invoices for update to authenticated using (public.is_staff()) with check (public.is_staff());
+
+-- agent payables: staff read/create, only admin changes (pays/approves)
+create policy payables_read on public.payables for select to authenticated using (public.is_staff());
+create policy payables_ins  on public.payables for insert to authenticated with check (public.is_staff());
+create policy payables_upd  on public.payables for update to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- approvals: staff raise them, admin decides
+create policy approvals_read on public.approvals for select to authenticated using (public.is_staff());
+create policy approvals_ins  on public.approvals for insert to authenticated with check (public.is_staff() and status = 'Pending');
+create policy approvals_upd  on public.approvals for update to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- booking requests: clients with full access create them for their own company
+create policy requests_read on public.requests for select to authenticated using (public.is_staff() or client_id = public.my_client_id());
+create policy requests_ins  on public.requests for insert to authenticated
+  with check (public.is_staff() or (client_id = public.my_client_id() and public.my_access() = 'full' and status = 'Requested'));
+create policy requests_upd  on public.requests for update to authenticated using (public.is_staff()) with check (public.is_staff());
+
+-- activity feed: anyone signed in can add an entry about themselves; only staff read it
+create policy activity_read on public.activity for select to authenticated using (public.is_staff());
+create policy activity_ins  on public.activity for insert to authenticated with check (actor = auth.uid() and length(t) <= 200 and length(d) <= 300);
+
+-- ───────────────────── document storage ─────────────────────
+-- Private bucket. Files live at  <client_id>/<booking>/<file>
+insert into storage.buckets (id, name, public) values ('documents', 'documents', false)
+  on conflict (id) do nothing;
+
+drop policy if exists docs_read on storage.objects;
+drop policy if exists docs_write on storage.objects;
+drop policy if exists docs_delete on storage.objects;
+create policy docs_read on storage.objects for select to authenticated
+  using (bucket_id = 'documents' and (public.is_staff() or (storage.foldername(name))[1] = public.my_client_id()));
+create policy docs_write on storage.objects for insert to authenticated
+  with check (bucket_id = 'documents' and (public.is_staff()
+    or ((storage.foldername(name))[1] = public.my_client_id() and public.my_access() <> 'finance')));
+create policy docs_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'documents' and public.is_staff());

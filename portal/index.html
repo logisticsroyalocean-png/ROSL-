@@ -57,7 +57,7 @@
 </div>
 
 <dialog id="setPw">
-  <form method="dialog" id="pwForm">
+  <form id="pwForm">
     <h2>Set your own password</h2>
     <p class="muted">For your security, replace the temporary password your account manager sent you.</p>
     <div class="f"><label for="np1">New password</label><input id="np1" type="password" minlength="8" required autocomplete="new-password"><small>At least 8 characters.</small></div>
@@ -67,9 +67,11 @@
   </form>
 </dialog>
 
+<script src="js/config.js"></script>
+<script src="js/vendor/supabase-2.120.1.js"></script>
 <script src="js/store.js"></script>
 <script>
-(function () {
+(async function () {
   UI.demoBanner();
   let kind = new URLSearchParams(location.search).get('staff') != null ? 'staff' : 'client';
   const $ = id => document.getElementById(id);
@@ -90,22 +92,42 @@
   }
   document.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => setKind(b.dataset.kind));
   $('creds').addEventListener('click', e => { const f = e.target.dataset.fill; if (f) { const [a, b] = f.split('|'); $('email').value = a; $('pw').value = b; } });
-  $('forgot').onclick = e => { e.preventDefault(); UI.toast(kind === 'client' ? 'Ask your account manager to reset it — they can send a new login in one click.' : 'Ask Mujtaba (admin) to reset your password.'); };
+  $('forgot').onclick = async e => {
+    e.preventDefault();
+    const email = $('email').value.trim();
+    if (DB.live && email) {
+      const r = await Auth.sendReset(email);
+      UI.toast(r.ok ? 'If that email has a login, a reset link is on its way.' : 'Couldn’t send the reset email. Ask your account manager.');
+    } else if (DB.live) { UI.toast('Type your email above first, then tap “Forgot password?”.'); }
+    else UI.toast(kind === 'client' ? 'Ask your account manager to reset it — they can send a new login in one click.' : 'Ask Mujtaba (admin) to reset your password.');
+  };
 
   const go = u => location.href = u.role === 'client' ? 'dashboard.html' : 'admin/index.html';
-  const cur = Auth.current(); if (cur) go(cur);
+  const askNewPassword = () => { $('setPw').showModal(); $('np1').focus(); };
+  if (DB.live) $('creds').hidden = true;
+  await DB.ready;
+  const cur = Auth.current();
+  if (cur && (cur.mustChange || /[?&]reset=1/.test(location.search))) askNewPassword();
+  else if (cur) go(cur);
 
-  $('form').onsubmit = e => {
+  $('form').onsubmit = async e => {
     e.preventDefault();
-    const r = Auth.login($('email').value, $('pw').value, kind);
+    const btn = e.target.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Signing in…';
+    const r = await Auth.login($('email').value, $('pw').value, kind);
+    btn.disabled = false; btn.textContent = 'Sign in';
     if (!r.ok) { $('err').textContent = r.error; $('err').classList.add('show'); return; }
-    if (r.user.mustChange) { $('setPw').showModal(); $('np1').focus(); return; }
+    if (r.user.mustChange) { askNewPassword(); return; }
     go(r.user);
   };
-  $('pwForm').onsubmit = e => {
+  $('pwForm').onsubmit = async e => {
+    e.preventDefault();
     const a = $('np1').value, b = $('np2').value, err = $('pwErr');
-    if (a.length < 8 || a !== b) { e.preventDefault(); err.textContent = a.length < 8 ? 'Use at least 8 characters.' : 'The two passwords don’t match.'; err.style.display = 'block'; return; }
-    const u = Auth.current(); Auth.setPassword(u.id, a); go(u);
+    const fail = m => { err.textContent = m; err.style.display = 'block'; };
+    if (a.length < 8 || a !== b) return fail(a.length < 8 ? 'Use at least 8 characters.' : 'The two passwords don’t match.');
+    if (/^RO-[A-Z]{2}-\d{4}$/.test(a)) return fail('Choose a new password, not the temporary one.');
+    const r = await Auth.setPassword(a);
+    if (!r.ok) return fail(r.error);
+    go(Auth.current());
   };
   $('setPw').addEventListener('cancel', e => e.preventDefault());
   setKind(kind);

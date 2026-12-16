@@ -1,11 +1,10 @@
 /* Royal Ocean portal — data + sign-in layer.
  *
- * DEMO MODE: everything below lives in this browser's localStorage so the
- * portal can be clicked through end-to-end with no server. It is NOT secure:
- * anyone can read localStorage. Before real client data goes in, replace the
- * functions in `Auth` and `DB` with calls to a real backend (e.g. Supabase
- * Auth + Postgres with row-level security). The pages only talk to `Auth` and
- * `DB`, so nothing else has to change.
+ * Two backends behind one interface (`DB`, `Auth`):
+ *   LIVE  — Supabase (auth, Postgres with row-level security, file storage).
+ *           Switched on by filling in js/config.js.
+ *   DEMO  — sample data kept in this browser's localStorage. Not secure; for
+ *           trying the portal only. Used while js/config.js is empty.
  */
 (function () {
   const KEY = 'rosl.portal.v1';
@@ -88,19 +87,128 @@
     return { staff, clients, users, shipments, invoices, payables, approvals, requests, activity, seq: 2500 };
   }
 
-  let db;
-  function load() {
-    try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
-    if (!db || !db.shipments) { db = seed(); save(); }
-    return db;
-  }
-  function save() { localStorage.setItem(KEY, JSON.stringify(db)); }
-  load();
+  const CFG = window.ROSL_CONFIG || {};
+  const LIVE = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
+  const sb = LIVE ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey) : null;
+  const BUCKET = 'documents';
+  const slug = s => String(s).replace(/[^\w]+/g, '-').replace(/^-|-$/g, '');
+  const tempPassword = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ', r = crypto.getRandomValues(new Uint32Array(3)); return 'RO-' + a[r[0] % 24] + a[r[1] % 24] + '-' + (1000 + r[2] % 9000); };
 
+  let db, me = null, onChange = null;
+
+  /* ═════════════ DEMO backend (browser storage) ═════════════ */
+  function demoLoad() {
+    try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
+    if (!db || !db.shipments) { db = seed(); demoSave(); }
+    let s; try { s = JSON.parse(sessionStorage.getItem(SESSION)); } catch (e) { s = null; }
+    const u = s && (s.kind === 'staff' ? db.staff : db.users).find(x => x.id === s.id);
+    me = u ? Object.assign({ kind: s.kind }, u) : null;
+  }
+  function demoSave() { localStorage.setItem(KEY, JSON.stringify(db)); }
+
+  /* ═════════════ LIVE backend (Supabase) ═════════════ */
+  // [jsKey, column] per table; only these fields are ever sent.
+  const MAP = {
+    clients: [['id'], ['company'], ['status'], ['manager'], ['terms']],
+    shipments: [['id'], ['booking'], ['clientId', 'client_id'], ['dir'], ['mode'], ['type'], ['qty'], ['pol'], ['pod'], ['etd'], ['eta'], ['stage'], ['delayed'], ['vessel'], ['container'], ['owner'], ['sell'], ['docs'], ['pending']],
+    shipment_costs: [['id', 'shipment_id'], ['buy']],
+    invoices: [['id'], ['clientId', 'client_id'], ['shipmentId', 'shipment_id'], ['amount'], ['paid'], ['due'], ['issued']],
+    payables: [['id'], ['agent'], ['shipmentId', 'shipment_id'], ['amount'], ['due'], ['status']],
+    approvals: [['id'], ['ref'], ['title'], ['detail'], ['status']],
+    requests: [['id'], ['clientId', 'client_id'], ['from', 'from_shipment'], ['pol'], ['pod'], ['type'], ['qty'], ['mode'], ['ready'], ['notes'], ['status'], ['created']]
+  };
+  const NUM = ['qty', 'stage', 'sell', 'buy', 'amount', 'paid'];
+  const toRow = (t, o) => { const r = {}; MAP[t].forEach(([k, c]) => { let v = o[k]; if (v === '' && /^(etd|eta|due|issued|ready|created|manager|owner|from|shipmentId)$/.test(k)) v = null; if (v !== undefined) r[c || k] = v; }); return r; };
+  const fromRow = (t, row) => { const o = {}; MAP[t].forEach(([k, c]) => { let v = row[c || k]; if (NUM.includes(k) && v != null) v = Number(v); o[k] = v; }); return o; };
+  let snap = {};
+  const takeSnap = () => {
+    snap = {};
+    ['clients', 'invoices', 'payables', 'approvals', 'requests'].forEach(t => { snap[t] = {}; db[t].forEach(o => snap[t][o.id] = JSON.stringify(toRow(t, o))); });
+    snap.shipments = {}; snap.shipment_costs = {};
+    db.shipments.forEach(o => { snap.shipments[o.id] = JSON.stringify(toRow('shipments', o)); snap.shipment_costs[o.id] = JSON.stringify(toRow('shipment_costs', o)); });
+  };
+
+  async function must(p) { const { data, error } = await p; if (error) throw new Error(error.message); return data; }
+
+  async function liveLoad() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { me = null; db = emptyDb(); return; }
+    const prof = await must(sb.from('profiles').select('*'));
+    const mine = prof.find(p => p.id === session.user.id);
+    if (!mine) { me = null; db = emptyDb(); return; }
+    const isStaff = ['admin', 'staff'].includes(mine.role);
+    const q = t => sb.from(t).select('*');
+    const [clients, ships, costs, invoices, payables, approvals, requests, activity] = await Promise.all([
+      must(q('clients')), must(q('shipments').order('eta')), isStaff ? must(q('shipment_costs')) : [],
+      must(q('invoices')), isStaff ? must(q('payables')) : [], isStaff ? must(q('approvals').order('created_at')) : [],
+      must(q('requests')), isStaff ? must(q('activity').order('at', { ascending: false }).limit(30)) : []
+    ]);
+    const buy = Object.fromEntries(costs.map(c => [c.shipment_id, Number(c.buy)]));
+    const person = p => ({ id: p.id, name: p.name || p.email, email: p.email, role: p.role, title: p.title || '', color: p.color || '#4d6dd6' });
+    db = {
+      staff: prof.filter(p => ['admin', 'staff'].includes(p.role)).map(person),
+      users: prof.filter(p => p.role === 'client').map(p => ({ id: p.id, clientId: p.client_id, name: p.name, email: p.email, role: 'client', access: p.access, status: p.status, lastLogin: p.last_login, mustChange: p.must_change })),
+      clients: clients.map(r => fromRow('clients', r)),
+      shipments: ships.map(r => Object.assign(fromRow('shipments', r), { buy: buy[r.id] || 0, docs: r.docs || [], pending: r.pending || [] })),
+      invoices: invoices.map(r => fromRow('invoices', r)),
+      payables: payables.map(r => fromRow('payables', r)),
+      approvals: approvals.map(r => fromRow('approvals', r)),
+      requests: requests.map(r => fromRow('requests', r)),
+      activity: activity.map(a => ({ t: a.t, d: a.d, c: a.c, at: new Date(a.at).getTime() }))
+    };
+    const base = mine.role === 'client' ? db.users.find(u => u.id === mine.id) : db.staff.find(u => u.id === mine.id);
+    me = base ? Object.assign({ kind: mine.role === 'client' ? 'client' : 'staff', mustChange: mine.must_change }, base) : null;
+    takeSnap();
+  }
+  const emptyDb = () => ({ staff: [], users: [], clients: [], shipments: [], invoices: [], payables: [], approvals: [], requests: [], activity: [] });
+
+  // Send only what changed since the last load/save. The database rules decide what is allowed.
+  let saving = Promise.resolve();
+  function liveSave() {
+    const job = async () => {
+      const isStaff = me && me.kind === 'staff';
+      const tables = isStaff ? ['clients', 'shipments', 'shipment_costs', 'invoices', 'payables', 'approvals', 'requests'] : ['requests'];
+      for (const t of tables) {
+        const list = t === 'shipment_costs' ? db.shipments : db[t];
+        for (const o of list) {
+          const row = toRow(t, o), js = JSON.stringify(row), prev = snap[t] && snap[t][o.id];
+          if (prev === js) continue;
+          if (prev === undefined && t !== 'shipment_costs') await must(sb.from(t).insert(row));
+          else if (t === 'shipment_costs') await must(sb.from(t).upsert(row));
+          else await must(sb.from(t).update(row).eq('id', o.id));
+          snap[t] = snap[t] || {}; snap[t][o.id] = js;
+        }
+      }
+    };
+    saving = saving.then(job).catch(async e => {
+      UI.toast('Couldn’t save: ' + e.message);
+      await liveLoad(); if (onChange) onChange();
+    });
+    return saving;
+  }
+
+  async function callFn(action, payload) {
+    const { data, error } = await sb.functions.invoke('manage-users', { body: Object.assign({ action }, payload) });
+    if (error) {
+      let msg = error.message;
+      try { const b = await error.context.json(); if (b && b.error) msg = b.error; } catch (e) { /* keep generic message */ }
+      throw new Error(msg);
+    }
+    if (data && data.error) throw new Error(data.error);
+    return data;
+  }
+
+  const ready = LIVE ? liveLoad().catch(e => { console.error(e); me = null; db = emptyDb(); }) : Promise.resolve(demoLoad());
+
+  /* ═════════════ shared interface used by the pages ═════════════ */
   const DB = {
+    live: LIVE,
+    ready,
     get data() { return db; },
-    save,
-    reset() { localStorage.removeItem(KEY); load(); },
+    set onChange(fn) { onChange = fn; },
+    save() { return LIVE ? liveSave() : Promise.resolve(demoSave()); },
+    reset() { localStorage.removeItem(KEY); demoLoad(); },
+    async refresh() { if (LIVE) { await saving; await liveLoad(); } },
     PORTS, STAGES, DOCS,
     port(code) { const p = PORTS[code] || [code, '']; return { code, name: p[0], country: p[1] }; },
     staff(id) { return db.staff.find(s => s.id === id); },
@@ -115,45 +223,135 @@
       if (s.stage >= 3) return { key: 'transit', label: 'In Transit' };
       return { key: 'port', label: s.stage === 0 ? 'Booked' : 'At Origin' };
     },
-    log(t, d, c) { db.activity.unshift({ t, d, c: c || 'blue', at: Date.now() }); db.activity = db.activity.slice(0, 30); save(); },
-    nextBooking() { db.seq += 1; save(); return String(db.seq); }
+    log(t, d, c) {
+      db.activity.unshift({ t, d, c: c || 'blue', at: Date.now() }); db.activity = db.activity.slice(0, 30);
+      if (LIVE) { if (me) sb.from('activity').insert({ t: String(t).slice(0, 200), d: String(d || '').slice(0, 300), c: c || 'blue' }).then(() => {}); }
+      else demoSave();
+    },
+    async nextBooking() {
+      if (!LIVE) { db.seq += 1; demoSave(); return String(db.seq); }
+      return String(await must(sb.rpc('next_booking')));
+    },
+
+    /** Store a document file for a shipment. byClient: the client uploaded it (resolves their pending request). */
+    async uploadDoc(s, type, file, resolve, byClient) {
+      if (LIVE) {
+        const path = `${s.clientId}/${s.booking}/${slug(type)}__${Date.now()}__${slug(file.name.replace(/\.[^.]+$/, ''))}${(file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase()}`;
+        await must(sb.storage.from(BUCKET).upload(path, file, { upsert: false, contentType: file.type || undefined }));
+        if (byClient) await must(sb.rpc('client_upload_doc', { p_shipment: s.id, p_doc: type, p_resolve: resolve || null }));
+      }
+      if (type !== 'Other' && type !== 'Invoice' && !s.docs.includes(type)) s.docs.push(type);
+      if (resolve) s.pending = s.pending.filter(p => p !== resolve);
+      if (byClient) { if (LIVE) { snap.shipments[s.id] = JSON.stringify(toRow('shipments', s)); } else demoSave(); }
+    },
+
+    /** Open the latest uploaded file of this document type. */
+    async openDoc(s, type) {
+      if (!LIVE) { UI.download(type, s.booking); return; }
+      const files = await must(sb.storage.from(BUCKET).list(`${s.clientId}/${s.booking}`, { limit: 100, search: slug(type) + '__' }));
+      const f = (files || []).filter(x => x.name.startsWith(slug(type) + '__')).sort((a, b) => b.name.localeCompare(a.name))[0];
+      if (!f) { UI.toast(`${type} hasn’t been uploaded yet.`); return; }
+      const { signedUrl } = await must(sb.storage.from(BUCKET).createSignedUrl(`${s.clientId}/${s.booking}/${f.name}`, 120));
+      window.open(signedUrl, '_blank', 'noopener');
+    },
+
+    /** Login management (staff). Live: runs in the manage-users server function. */
+    async userAdmin(action, p) {
+      if (LIVE) { const r = await callFn(action, p); await DB.refresh(); return r; }
+      const u = p.userId && db.users.find(x => x.id === p.userId);
+      if (action === 'create_client_user' || action === 'create_staff') {
+        const email = String(p.email).trim().toLowerCase();
+        if (db.users.concat(db.staff).some(x => x.email.toLowerCase() === email)) throw new Error('A login with that email already exists.');
+        const pw = tempPassword();
+        if (action === 'create_staff') db.staff.push({ id: 'u-' + Date.now(), name: p.name, email, password: pw, role: p.role === 'admin' ? 'admin' : 'staff', title: p.title || '', color: '#00a3c1' });
+        else db.users.push({ id: 'c-' + Date.now(), clientId: p.clientId, name: p.name, email, password: pw, role: 'client', access: p.access, status: 'Invited', lastLogin: null, mustChange: true });
+        demoSave(); return { tempPassword: pw };
+      }
+      if (!u) throw new Error('Login not found.');
+      if (action === 'reset_password') { const pw = tempPassword(); u.password = pw; u.mustChange = true; if (u.status !== 'Suspended') u.status = 'Invited'; demoSave(); return { tempPassword: pw }; }
+      if (action === 'set_access') u.access = p.access;
+      if (action === 'suspend') u.status = 'Suspended';
+      if (action === 'reactivate') u.status = u.lastLogin ? 'Active' : 'Invited';
+      if (action === 'delete_user') db.users.splice(db.users.indexOf(u), 1);
+      demoSave(); return { ok: true };
+    }
   };
 
   const Auth = {
-    /** kind: 'client' | 'staff'. Returns { ok, error, user }. */
-    login(email, password, kind) {
+    /** kind: 'client' | 'staff'. Resolves { ok, error, user }. */
+    async login(email, password, kind) {
       email = String(email || '').trim().toLowerCase();
+      const bad = { ok: false, error: 'That email and password don’t match. Check the details your account manager sent you.' };
+      const paused = { ok: false, error: 'This account is paused. Please contact your Royal Ocean account manager.' };
+      if (LIVE) {
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) return /banned/i.test(error.message) ? paused : /confirm/i.test(error.message) ? { ok: false, error: 'This login isn’t activated yet. Ask your account manager.' } : bad;
+        await liveLoad();
+        if (!me) { await sb.auth.signOut(); return { ok: false, error: 'This login has no portal access yet. Ask Royal Ocean to set it up.' }; }
+        if (me.kind === 'client') {
+          const c = DB.client(me.clientId);
+          if (me.status === 'Suspended' || !c || c.status === 'Suspended') { await sb.auth.signOut(); return paused; }
+          await sb.rpc('mark_login');
+          DB.log(`${c.company} signed in`, me.name, 'green');
+        }
+        return { ok: true, user: me };
+      }
       const pool = kind === 'staff' ? db.staff : db.users;
-      const u = pool.find(x => x.email.toLowerCase() === email || (kind === 'client' && x.clientId === email));
-      if (!u || u.password !== password) return { ok: false, error: 'That email and password don’t match. Check the details your account manager sent you.' };
+      const u = pool.find(x => x.email.toLowerCase() === email);
+      if (!u || u.password !== password) return bad;
       if (kind === 'client') {
         const c = DB.client(u.clientId);
-        if (u.status === 'Suspended' || (c && c.status === 'Suspended')) return { ok: false, error: 'This account is paused. Please contact your Royal Ocean account manager.' };
-        u.status = 'Active'; u.lastLogin = new Date().toISOString().slice(0, 10);
+        if (u.status === 'Suspended' || (c && c.status === 'Suspended')) return paused;
+        if (!u.mustChange) u.status = 'Active';
+        u.lastLogin = new Date().toISOString().slice(0, 10);
         DB.log(`${c ? c.company : 'A client'} signed in`, u.name, 'green');
       }
-      save();
+      demoSave();
       sessionStorage.setItem(SESSION, JSON.stringify({ id: u.id, kind }));
-      return { ok: true, user: u };
+      me = Object.assign({ kind }, u);
+      return { ok: true, user: me };
     },
-    logout() { sessionStorage.removeItem(SESSION); location.href = Auth.root() + 'index.html'; },
-    current() {
-      let s; try { s = JSON.parse(sessionStorage.getItem(SESSION)); } catch (e) { s = null; }
-      if (!s) return null;
-      const u = (s.kind === 'staff' ? db.staff : db.users).find(x => x.id === s.id);
-      return u ? Object.assign({ kind: s.kind }, u) : null;
+    async logout() {
+      if (LIVE) await sb.auth.signOut(); else sessionStorage.removeItem(SESSION);
+      location.href = Auth.root() + 'index.html';
     },
-    /** Redirects to the login page unless the signed-in user has one of `roles`. */
-    require(roles) {
-      const u = Auth.current();
-      if (!u || !roles.includes(u.role)) { location.replace(Auth.root() + 'index.html'); throw new Error('redirect'); }
-      return u;
+    current() { return me; },
+    /** Waits for data, then redirects to the login page unless the user has one of `roles`. */
+    async require(roles) {
+      await ready;
+      if (!me || !roles.includes(me.role) || me.mustChange) { location.replace(Auth.root() + 'index.html'); throw new Error('redirect'); }
+      return me;
     },
     root() { return location.pathname.includes('/admin/') ? '../' : ''; },
-    setPassword(userId, pw) { const u = db.users.find(x => x.id === userId); if (u) { u.password = pw; u.mustChange = false; save(); } },
-    tempPassword() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ', n = Math.floor(1000 + Math.random() * 9000); return 'RO-' + a[Math.floor(Math.random() * a.length)] + a[Math.floor(Math.random() * a.length)] + '-' + n; }
+    /** First sign-in: replace the temporary password. */
+    async setPassword(pw) {
+      if (LIVE) {
+        const { error } = await sb.auth.updateUser({ password: pw });
+        if (error) return { ok: false, error: error.message };
+        await sb.rpc('password_changed');
+      } else {
+        const u = db.users.concat(db.staff).find(x => x.id === me.id); u.password = pw; u.mustChange = false; u.status = u.status === 'Invited' ? 'Active' : u.status; demoSave();
+      }
+      me.mustChange = false; me.status = me.status === 'Invited' ? 'Active' : me.status;
+      return { ok: true };
+    },
+    async changePassword(current, pw) {
+      if (LIVE) {
+        const { error: e1 } = await sb.auth.signInWithPassword({ email: me.email, password: current });
+        if (e1) return { ok: false, error: 'Current password is not correct.' };
+        const { error } = await sb.auth.updateUser({ password: pw });
+        return error ? { ok: false, error: error.message } : { ok: true };
+      }
+      const u = db.users.concat(db.staff).find(x => x.id === me.id);
+      if (u.password !== current) return { ok: false, error: 'Current password is not correct.' };
+      u.password = pw; demoSave(); return { ok: true };
+    },
+    async sendReset(email) {
+      if (!LIVE) return { ok: false };
+      const { error } = await sb.auth.resetPasswordForEmail(String(email).trim().toLowerCase(), { redirectTo: location.href.split('?')[0].split('#')[0] + '?reset=1' });
+      return { ok: !error, error: error && error.message };
+    }
   };
-
   /* small shared UI helpers */
   const UI = {
     esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
@@ -188,6 +386,7 @@
       return `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
     },
     demoBanner(extra) {
+      if (LIVE) return;
       const b = document.createElement('div');
       b.className = 'demo';
       b.innerHTML = `<b>Demo mode</b> Sample data, stored only in this browser. ${extra || ''} <button type="button" id="demoReset">Reset demo data</button>`;
