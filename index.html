@@ -148,9 +148,11 @@ header nav .links{display:flex;gap:8px}
 .track::-webkit-scrollbar,.tabs::-webkit-scrollbar{display:none}
 .card{flex:none;width:650px;aspect-ratio:650/599;border-radius:46px;background:#f5f5f5;cursor:pointer;position:relative;overflow:hidden;display:grid;place-items:center;transition:background .4s}
 .card.on{background:radial-gradient(60% 55% at 30% 25%,#bcd3ffcc,#0000),radial-gradient(50% 45% at 80% 95%,#ffcfa0bb,#0000),#fff}
-.card img{width:78%;max-height:78%;object-fit:contain;transform:scaleX(-1) rotate(-7deg);filter:drop-shadow(0 40px 30px #0002);transition:transform .6s}
-.card.on img{transform:scaleX(-1) rotate(-7deg) translateY(-8px)}
-.card.flat img{transform:none;width:66%}
+.card img{height:auto;max-width:none;object-fit:fill;transform:var(--t);filter:drop-shadow(0 34px 22px #0000001f);transition:translate .6s;position:relative;z-index:1}
+.card::after{content:"";position:absolute;left:18%;right:18%;bottom:17%;height:6%;border-radius:50%;background:radial-gradient(closest-side,#0000002e,#0000);filter:blur(4px)}
+.card.on img{translate:0 -8px}
+.card.past{opacity:0}.card{transition:background .4s,opacity .5s}
+
 .services .nav{position:absolute;bottom:62px;left:430px;right:20px;display:flex;justify-content:space-between;pointer-events:none}
 .services .nav button{pointer-events:auto;width:62px;height:62px;border-radius:18px}
 .services .nav img{width:26px;height:26px;filter:invert(1)}
@@ -497,21 +499,21 @@ drawRo();
 
 // services carousel
 const sv=[
- ['Sea Freight','svc-2','Best suited for high-volume, non-urgent cargo. Flexible timelines, optimized routes, and cost-efficient delivery.',['Bulk Containers','Long-Distance Trade','Flexible Timelines']],
- ['Air Freight','svc-1','For cargo that can’t wait. Priority space, short transit times and close tracking from airport to airport.',['Urgent Orders','High-Value Goods','Samples']],
- ['Road Freight','svc-3','Inland and cross-border trucking that links ports, factories and warehouses without extra hand-offs.',['Port Haulage','Cross-Border','Last Mile']],
- ['NVOCC Containers','svc-container','Our own container control on key lanes gives you firmer space and faster confirmations.',['FCL','Cross-Trade','Firm Slots']],
- ['Royal One','crown','A complete control layer of your supply chain. One system that owns every step, enforces accountability, and keeps your shipment on schedule.',['End-to-End Supply Chain Management','Real-Time Updates','Full Visibility']],
- ['Consultation','svc-tophat','An expert eye on your current lanes, free of charge. Spot risks, find efficiencies, and see how Royal Ocean would improve your flow before you commit.',['Risk & Cost Clarity','Free Expert Assessment','Actionable Lane Insights']]
+ ['Sea Freight','svc-2','Best suited for high-volume, non-urgent cargo. Flexible timelines, optimized routes, and cost-efficient delivery.',['Bulk Containers','Long-Distance Trade','Flexible Timelines'],[96,743/234,'rotate(6.9deg) scaleX(-1)']],
+ ['Air Freight','svc-1','A reliable option for time-sensitive cargo. Scheduled departures, global lanes, and constant tracking.',['Urgent Shipments','Remote Destinations','Lightweight Goods'],[94,712/224,'rotate(6.9deg) scaleX(-1)']],
+ ['Land Freight','svc-3','Reliable domestic and cross-border movement. Route planning, door-to-door coordination, and secured trucking solutions.',['Inland Distribution','Cross-Border Trade','Last-Mile Access'],[86,605/297,'rotate(3.1deg) scaleX(-1)']],
+ ['Customs Clearance','svc-container','Full documentation and border coordination that removes the guesswork. From HS codes to duties, we make sure your cargo clears without penalties every time.',['Import/Export Filing','Duty Handling','Multi-Modal Shipments'],[84,567/255,'rotate(6.1deg)']],
+ ['Royal One','crown','A complete control layer of your supply chain. One system that owns every step, enforces accountability, and keeps your shipment on schedule.',['End-to-End Supply Chain Management','Real-Time Updates','Full Visibility'],[74,776/458,'none']],
+ ['Consultation','svc-tophat','An expert eye on your current lanes, free of charge. Spot risks, find efficiencies, and see exactly how Royal Ocean would improve your flow before you commit.',['Risk & Cost Clarity','Free Expert Assessment','Actionable Lane Insights'],[64,552/360,'none']]
 ];
 const track=$('track'),pin=$('svcPin'),secS=pin.querySelector('.services');
 pin.style.height=`calc(var(--vh,100vh)*${1+sv.length*.6})`;
 pin.insertAdjacentHTML('afterbegin',sv.map((_,i)=>`<i class="mk" style="top:calc(var(--vh,100vh)*${i*.6+.01})"></i>`).join(''));
 const mks=[...pin.querySelectorAll('.mk')];
-track.innerHTML=sv.map((s,i)=>`<div class="card${s[1]=='crown'?' flat':''}" data-i="${i}"><img src="assets/${s[1]}.webp" alt="${s[0]}" loading="lazy"></div>`).join('');
+track.innerHTML=sv.map((s,i)=>`<div class="card" data-i="${i}"><img src="assets/${s[1]}.webp" alt="${s[0]}" style="width:${s[4][0]}%;aspect-ratio:${s[4][1].toFixed(3)};--t:${s[4][2]}"></div>`).join('');
 const cards=[...track.children];let svI=-1;
 const arw=(d,l,rot)=>`<button data-d="${d}" aria-label="${l} service"><img src="assets/chevron-cta.svg" alt="" style="transform:rotate(${rot}deg)"></button>`;
-const setSv=i=>{if(i==svI)return;svI=i;cards.forEach((c,k)=>c.classList.toggle('on',k==i));
+const setSv=i=>{if(i==svI)return;svI=i;cards.forEach((c,k)=>{c.classList.toggle('on',k==i);c.classList.toggle('past',k<i)});
  const step=cards[0].offsetWidth+(parseFloat(getComputedStyle(track).columnGap)||22);track.style.transform=`translateX(${-i*step}px)`;
  const s=sv[i];$('svc').innerHTML=`<h3>${arw(-1,'Previous',-90)}<span>${s[0]}</span>${arw(1,'Next',90)}</h3><p>${s[2]}</p><div class="cap">Ideal for</div><div class="pills">${s[3].map(t=>`<span class="pill">${t}</span>`).join('')}</div><div class="dots">${sv.map((_,k)=>`<i class="${k==i?'on':''}"></i>`).join('')}</div>`};
 const go=i=>{i=Math.max(0,Math.min(sv.length-1,i));mks[i].scrollIntoView({behavior:'smooth',block:'start'});setSv(i)};
