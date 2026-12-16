@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Royal Ocean — Legendary Shipping</title>
-<meta name="claude:search" content="Landing page for a freight forwarding and NVOCC company, built from its Figma design. Visitors read the Legendary Shipping pitch, browse sea, air and road services in a sliding carousel, explore the Royal One managed logistics tabs, and answer a short three-question booking quiz. Clean white layout with brushed-metal 3D objects, an orange-to-blue gradient accent and the Onest typeface.">
+<meta name="claude:search" content="Landing page for a freight forwarding and NVOCC company, built from its Figma design. Visitors read the Legendary Shipping pitch, browse sea, air and road services in a sliding carousel, explore the Royal One managed logistics tabs, see customer logos and feedback, and answer a short three-question booking quiz. Clean white layout with brushed-metal 3D objects, an orange-to-blue gradient accent and the Onest typeface.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -187,6 +187,22 @@ header nav .links{display:flex;gap:8px}
 .who small{display:block;margin-top:6px;color:#909090;font-size:11.6px;font-weight:500;letter-spacing:.58px;text-transform:uppercase}
 .note{font-size:13px;color:var(--soft);margin-top:12px}
 @media(max-width:640px){.proof .row{grid-template-columns:1fr;gap:36px}.quote{grid-template-columns:1fr;gap:12px}.quote>img{width:44px}}
+
+/* customers */
+.cust{max-width:1444px;margin:140px auto 0;padding:0 34px}
+.cust h2{font-weight:600;font-size:64px;line-height:.95;letter-spacing:-1.5px}
+.cust h2+p{color:var(--mute);font-size:20px;margin-top:18px}
+.cust .logos{display:flex;flex-wrap:wrap;justify-content:center;gap:16px;margin-top:48px}
+.cust .logos div{flex:0 0 calc((100% - 64px)/5);height:168px;border:1px solid #e3e3e3;border-radius:28px;display:grid;place-items:center;background:#fff;padding:22px}
+.cust .logos img{max-height:112px;max-width:min(100%,210px);width:auto;height:auto;object-fit:contain}
+.cust .names{list-style:none;margin:32px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.cust .names li{border:1px solid #dfdfdf;border-radius:10px;padding:8px 14px;font-size:15px;font-weight:400}
+.says{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.says div{border:1px solid #e3e3e3;border-radius:28px;padding:30px;display:flex;flex-direction:column;justify-content:space-between;gap:34px}
+.says p{font-size:24px;font-weight:400;line-height:1.25;letter-spacing:-.5px}
+.says b{display:block;font-weight:600;font-size:17px}
+.says small{display:block;color:#6b6b6b;font-size:14px;font-weight:400;margin-top:3px}
+@media(max-width:640px){.cust{margin-top:70px;padding:0 16px}.cust h2{font-size:40px}.cust .logos{gap:10px;margin-top:32px}.cust .logos div{flex-basis:calc((100% - 10px)/2);height:116px;border-radius:20px;padding:14px}.cust .logos img{max-height:84px}.says{grid-template-columns:minmax(0,1fr);gap:12px}.says div{padding:22px;gap:22px}.says p{font-size:20px}}
 
 /* cta */
 .cta{position:relative;max-width:1443px;margin:90px auto 0;border:1px solid var(--line);border-radius:32px;overflow:hidden;min-height:795px}
@@ -398,6 +414,12 @@ html.loading{overflow:hidden}
 </section>
 </div>
 
+<section class="cust" id="customers" aria-labelledby="cust-h">
+  <h2 id="cust-h">Our customers</h2><p>Companies we ship for, past and present.</p>
+  <div class="logos"><div><img src="assets/cust-mds.png" alt="MDS Group of Companies" loading="lazy"></div><div><img src="assets/cust-imtiaz.png" alt="Imtiaz Enterprises Pakistan" loading="lazy"></div><div><img src="assets/cust-threads.png" alt="Threads Connect" loading="lazy"></div><div><img src="assets/cust-aaa.png" alt="AAA Solutions" loading="lazy"></div><div><img src="assets/cust-nizam.png" alt="Nizam" loading="lazy"></div><div><img src="assets/cust-ieu.png" alt="IEU" loading="lazy"></div><div><img src="assets/cust-minex.png" alt="Minex International" loading="lazy"></div><div style="background:#012329;border-color:#012329"><img src="assets/cust-thal.png" alt="Thal Limited" loading="lazy"></div><div><img src="assets/cust-scilife.png" alt="Scilife Pharma" loading="lazy"></div><div style="background:#444443;border-color:#444443"><img src="assets/cust-iac.png" alt="Iftekhar Ahmed &amp; Co" loading="lazy"></div><div><img src="assets/cust-cotton.png" alt="Cotton Empire" loading="lazy"></div><div><img src="assets/cust-texworld.png" alt="Tex World Bath Fashion" loading="lazy"></div><div><img src="assets/cust-fmfoods.png" alt="FM Foods" loading="lazy"></div></div>
+  <ul class="names"><li>A.K International</li><li>Amna Textile</li><li>A.S.F Impex</li><li>Friends Services</li><li>Himalayan Salt Co</li><li>International Rice Traders</li><li>Khan Garments</li><li>Liberty Gold Rags</li><li>Majestic Stone</li><li>M.Y.U Textile</li><li>Patel &amp; Sons</li><li>Raheem &amp; Sons</li><li>Reclaimed Apparel</li></ul>
+</section>
+
 <div class="wrap">
 <section class="game" aria-labelledby="game-h" id="game"></section>
 </div>
@@ -407,16 +429,8 @@ html.loading{overflow:hidden}
   <div class="row">
     <p class="claim" id="claim"></p>
     <div>
-      <div class="quote">
-        <img src="assets/quote.svg" alt="">
-        <div>
-          <div class="tags"><span>Rotterdam → Karachi</span><span>FCL Textiles</span></div>
-          <h3>We’ve Never Waited More Than A Day For Carrier Confirmation.</h3>
-          <p>Before, it took two to three days to secure a vessel slot. Since switching to Royal Ocean, every booking — for months now — has been confirmed in less than 24 hours.</p>
-        </div>
-      </div>
-      <div class="who"><div class="p"><div class="av">C</div><div><b>Client name</b><small>Role, company</small></div></div></div>
-      <p class="note">Sample quote from the design. Swap in a real client’s words and name before launch.</p>
+      <div class="says"><div><p>Really happy with the service, including our help getting the cargo delivered.</p><span><b>Majestic Stone</b><small>Multiple containers of marble, Port Qasim to Genoa</small></span></div><div><p>Thrilled with how the shipment was handled.</p><span><b>Himalayan Salt Co</b><small>Himalayan salt, Port Qasim to Bremerhaven</small></span></div><div><p>Happy with the service.</p><span><b>Iftekhar Ahmed Food &amp; Beverages</b><small>Multiple containers of food products, Port Qasim to London Gateway</small></span></div><div><p>Wants to do future business with us.</p><span><b>Reclaimed Apparel</b><small>Multiple containers of textiles, Port Qasim to Rotterdam</small></span></div></div>
+      <p class="note">Feedback given to our team, summarised in our words.</p>
     </div>
   </div>
 </section>
