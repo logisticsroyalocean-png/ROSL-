@@ -206,6 +206,7 @@ header nav .links{display:flex;gap:8px}
 .cta .copy h2,.cta .copy p,.quiz{transition:opacity .25s}
 .cta.fading .copy h2,.cta.fading .copy p,.cta.fading .quiz{opacity:0}
 .pre{font-size:13px;color:var(--soft);margin-top:10px}
+.opts .wa{background:#25d366;border-color:#25d366;color:#fff;border-radius:24px;font-size:20px;padding:16px 26px}.opts .wa:hover{background:#1da851;border-color:#1da851}
 .opts{display:flex;flex-wrap:wrap;gap:14px}
 .opts button{background:#fff;border:1px solid #d5d5d5;border-radius:24px;padding:18px 28px;font-size:22px;font-weight:400;letter-spacing:-.5px}
 .opts button:hover{border-color:var(--orange)}
@@ -553,9 +554,10 @@ const paint=()=>{const h=$('cta-h'),p=document.querySelector('.cta .copy p'),q=$
  const bar=`<div class="bar">${qs.map((_,i)=>`<i class="${i<=qI?'on':''}"></i>`).join('')}</div>`;
  if(qI<0){h.innerHTML=intro[0];p.textContent=intro[1];q.innerHTML=`<div class="opts"><button data-start>Let’s Start</button></div>`+bar}
  else if(qI<qs.length){h.textContent=qs[qI][0];p.textContent=qs[qI][1];q.innerHTML=`<p class="q">${qI+1} of ${qs.length}</p><div class="opts">${qs[qI][2].map(o=>`<button class="${ans[qI]==o?'on':''}" data-o="${o}">${o}</button>`).join('')}</div>`+bar}
- else{h.innerHTML='<span class="g">Thanks</span> – you’re on our radar now';p.textContent='Our team will review your details and get in touch within a few hours.';q.innerHTML=`<p class="q">Your plan: ${ans.join(' · ')}</p><div class="opts"><button data-reset>Start Over</button></div><p class="pre">Preview: answers aren’t sent anywhere yet.</p>`+bar}};
+ else{h.innerHTML='<span class="g">Thanks</span> – you’re on our radar now';p.textContent='Your answers are ready in WhatsApp. Press send and our team will get in touch within a few hours.';q.innerHTML=`<p class="q">Your plan: ${ans.join(' · ')}</p><div class="opts"><a class="btn wa" href="${waLink()}" target="_blank" rel="noopener">Send on WhatsApp</a><button data-reset>Start Over</button></div>`+bar}};
+function waLink(){const lines=['Hello Royal Ocean, I filled in the shipment form on royalosl.com.',''].concat(qs.map((x,i)=>`${x[0]} ${ans[i]||'-'}`));return 'https://wa.me/923395007675?text='+encodeURIComponent(lines.join('\n'))}
 const drawQ=()=>{cta.classList.add('fading');setTimeout(()=>{paint();cta.classList.remove('fading')},250)};
-$('quiz').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-start'))qI=0;else if(b.hasAttribute('data-reset')){qI=-1;ans.length=0}else{ans[qI]=b.dataset.o;qI++}drawQ()};
+$('quiz').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-start'))qI=0;else if(b.hasAttribute('data-reset')){qI=-1;ans.length=0}else{ans[qI]=b.dataset.o;qI++;if(qI==qs.length){try{window.open(waLink(),'_blank','noopener')}catch(_){}}}drawQ()};
 document.querySelector('.cta .play').onclick=()=>{if(qI<0){qI=0;drawQ()}};
 $('qback').onclick=()=>{if(qI>-1){qI--;drawQ()}};
 $('qnext').onclick=()=>{if(qI<0||(qI<qs.length&&ans[qI])){qI++;drawQ()}};
