@@ -1,0 +1,16 @@
+const {chromium}=require('playwright');const B='http://localhost:8765/portal/';
+(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1440,height:900}});
+await p.goto(B+'index.html');await p.evaluate(()=>localStorage.clear());await p.reload();await p.addStyleTag({content:'.demo{display:none!important}'});await p.waitForTimeout(500);
+const R={};
+const pct=async(name,sel,ref)=>{R[name]=await p.evaluate(([s,r])=>{const e=document.querySelector(s).getBoundingClientRect();let f=r?document.querySelector(r).getBoundingClientRect():{x:0,y:0,width:innerWidth,height:innerHeight};return [(e.x-f.x)/f.width*100,(e.y-f.y)/f.height*100,e.width/f.width*100,e.height/f.height*100].map(v=>+v.toFixed(2))},[sel,ref])};
+await pct('login_email','#email');await pct('login_pw','#pw');await pct('login_btn','button[type=submit]');await pct('login_toggle','.seg');
+await p.fill('#email','demo@client.com');await p.fill('#pw','client123');await p.click('button[type=submit]');await p.waitForURL(/dashboard/);await p.addStyleTag({content:'.demo{display:none!important}'});await p.waitForTimeout(700);
+for(const id of ['ongoing','ports','actions','searchCard'])await pct('dash_'+id,'#'+id);
+await pct('dash_tabs','.tabs');await pct('hdr_help','#helpBtn','.top');await pct('hdr_bell','#bellBtn','.top');await pct('hdr_me','#meBtn','.top');await pct('dash_bell','#bellBtn');await pct('dash_help','#helpBtn');await pct('dash_me','#meBtn');
+await pct('ong_manage','#ongoing [data-go]','#ongoing');
+await pct('ports_toggle','#ports .seg','#ports');await pct('ports_csv','#csv','#ports');
+await pct('act_first','#actions .act','#actions');
+await pct('search_input','#searchCard .search','#searchCard');
+const bk='#p-ship .bk';
+await pct('bk_docs',bk+' .docs',bk);await pct('bk_doc1',bk+' .doc',bk);await pct('bk_missing',bk+' .doc.missing',bk);await pct('bk_upload',bk+' [data-up].gb',bk);await pct('bk_rebook',bk+' [data-rebook]',bk);await pct('bk_track',bk+' [data-track]',bk);await pct('bk_route',bk+' .route',bk);
+console.log(JSON.stringify(R));await b.close();})();

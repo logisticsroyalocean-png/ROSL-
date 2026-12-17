@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Royal Ocean — Client Portal tutorial</title>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#040404;--mute:#6f6f6f;--orange:#ff880e;--navy:#012329;--gb:linear-gradient(90deg,#ff880e,#b98fb0 45%,#738ee7 75%,#00a3c1)}
+*{box-sizing:border-box;margin:0}
+html,body{width:1920px;height:1080px;overflow:hidden}
+body{font:400 20px/1.4 Onest,system-ui,sans-serif;color:var(--ink);
+  background:radial-gradient(60% 55% at 6% 0%,#e1e6ff 0%,#e1e6ff00 70%),radial-gradient(45% 50% at 60% 45%,#ffe4cc 0%,#ffe4cc00 70%),radial-gradient(50% 45% at 100% 5%,#dff2f7 0%,#dff2f700 70%),radial-gradient(40% 40% at 90% 100%,#e6e9ff 0%,#e6e9ff00 70%),#f6f6f9}
+.scene{position:absolute;inset:0;display:none}
+.scene.on{display:block;animation:sIn .45s ease-out both,sOut .45s ease-in both;animation-delay:0s,calc(var(--dur) - .45s)}
+@keyframes sIn{from{opacity:0}to{opacity:1}}
+@keyframes sOut{from{opacity:1}to{opacity:0}}
+/* header */
+.hdr{position:absolute;left:110px;right:110px;top:54px;display:flex;align-items:center;justify-content:space-between}
+.hdr img{width:250px;mix-blend-mode:multiply}
+.prog{display:flex;align-items:center;gap:18px;font-size:17px;color:var(--mute)}
+.prog .bar{width:260px;height:6px;border-radius:3px;background:#ffffffb0;overflow:hidden;box-shadow:inset 0 0 0 1px #fff}
+.prog .bar i{display:block;height:100%;background:var(--gb);border-radius:3px;animation:grow 1s cubic-bezier(.3,.7,.2,1) both .2s}
+@keyframes grow{from{width:var(--p0)}to{width:var(--p1)}}
+.chip{display:inline-flex;align-items:center;gap:8px;background:#fff;border-radius:10px;padding:9px 14px;font-size:17px;box-shadow:0 1px 2px #0000000d}
+.chip span{color:#a8a8a8}
+.foot{position:absolute;left:110px;bottom:46px;font-size:16px;color:#9a9a9a;display:flex;gap:10px;align-items:center}
+.foot b{font-weight:500;color:#555}
+/* text column */
+.txt{position:absolute;left:110px;top:210px;width:600px}
+.step{display:inline-flex;align-items:center;gap:12px;font-size:15px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:#444}
+.step .n{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;font-size:18px;letter-spacing:0;border:2px solid transparent;background:linear-gradient(#fff,#fff) padding-box,var(--gb) border-box;color:var(--ink)}
+h1{font-size:62px;font-weight:500;line-height:1.05;letter-spacing:-.02em;margin-top:22px}
+.lead{font-size:24px;color:#5a5a5a;margin-top:16px;line-height:1.4}
+.pts{list-style:none;padding:0;margin-top:34px;display:flex;flex-direction:column;gap:12px}
+.pts li{display:flex;gap:16px;align-items:center;background:#ffffffd9;border-radius:18px;padding:16px 20px;font-size:21px;box-shadow:0 1px 2px #0000000a,0 10px 30px #1b2a4a0a;border:1px solid #fff}
+.pts li .k{flex:0 0 34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--navy);color:#fff;font-size:16px;font-weight:500}
+.pts li .k svg{width:19px;height:19px}
+.pts li b{font-weight:500}
+/* stage */
+.stage{position:absolute;left:790px;top:170px;width:1020px;height:840px}
+.shot{position:absolute;border-radius:26px;overflow:visible;filter:drop-shadow(0 24px 40px #1b2a4a1f) drop-shadow(0 2px 4px #0000000f)}
+.shot>.im{position:relative;border-radius:inherit;overflow:hidden;background:#fff}
+.shot>.im>img{display:block;width:100%}
+.shot.plain>.im{background:none}
+.browser>.im{border-radius:22px}
+.browser .bbar{height:46px;background:#fff;border-bottom:1px solid #eee;display:flex;align-items:center;gap:8px;padding:0 18px}
+.browser .bbar i{width:12px;height:12px;border-radius:50%;background:#e4e4e8}
+.browser .bbar .url{margin-left:18px;flex:1;max-width:460px;height:28px;border-radius:8px;background:#f3f3f6;font-size:14px;color:#666;display:flex;align-items:center;gap:8px;padding:0 12px}
+.browser .bbar .url svg{width:12px;height:12px}
+.area{position:absolute;left:0;right:0;bottom:0}
+.browser .area{top:46px}
+.plain .area,.card .area{top:0}
+/* overlays */
+.ring{position:absolute;border-radius:14px;border:3px solid transparent;background:linear-gradient(#0000,#0000) padding-box,var(--gb) border-box;
+  -webkit-mask:linear-gradient(#000 0 0) padding-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) padding-box exclude,linear-gradient(#000 0 0);
+  animation:ringIn .5s cubic-bezier(.2,.8,.2,1.2) both var(--d),pulse 1.4s ease-in-out infinite calc(var(--d) + .5s)}
+.glow{position:absolute;border-radius:16px;box-shadow:0 0 0 6px #738ee722,0 0 40px #ff880e33;animation:ringIn .5s both var(--d)}
+@keyframes ringIn{from{opacity:0;transform:scale(1.12)}to{opacity:1;transform:none}}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+.badge{position:absolute;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--navy);color:#fff;font-size:24px;font-weight:500;box-shadow:0 0 0 5px #fff,0 8px 20px #0003;animation:popIn .45s cubic-bezier(.2,.8,.3,1.4) both var(--d)}
+@keyframes popIn{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
+.cursor{position:absolute;width:44px;height:44px;margin:-4px 0 0 -6px;z-index:9;animation:cmove var(--t) cubic-bezier(.45,0,.2,1) both var(--d)}
+.cursor svg{width:100%;height:100%;filter:drop-shadow(0 4px 6px #0005)}
+@keyframes cmove{from{left:var(--x0);top:var(--y0);opacity:0}15%{opacity:1}to{left:var(--x1);top:var(--y1);opacity:1}}
+.click{position:absolute;width:80px;height:80px;margin:-40px 0 0 -40px;border-radius:50%;border:3px solid var(--orange);animation:ripple .7s ease-out both var(--d);z-index:8}
+@keyframes ripple{from{opacity:.9;transform:scale(.2)}to{opacity:0;transform:scale(1.4)}}
+/* entrance animations */
+.in{animation:rise .75s cubic-bezier(.2,.7,.2,1) both var(--d,0s)}
+@keyframes rise{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
+.zoom{animation:zoomIn .8s cubic-bezier(.2,.7,.2,1) both var(--d,0s)}
+@keyframes zoomIn{from{opacity:0;transform:translateY(40px) scale(.94)}to{opacity:1;transform:none}}
+.slide{animation:slideIn .8s cubic-bezier(.2,.7,.2,1) both var(--d,0s)}
+@keyframes slideIn{from{opacity:0;transform:translateX(80px)}to{opacity:1;transform:none}}
+.kb{animation:kb var(--dur) linear both}
+@keyframes kb{from{transform:scale(1)}to{transform:scale(1.04)}}
+/* intro / outro */
+.center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.center .logo{width:430px;mix-blend-mode:multiply}
+.center h1{font-size:96px;margin-top:34px}
+.center .lead{font-size:30px;max-width:980px}
+.center .ship{width:760px;mix-blend-mode:multiply;margin-top:26px;animation:float 4s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+.shadow{width:620px;height:26px;border-radius:50%;background:radial-gradient(closest-side,#0000002a,#0000);margin-top:-8px}
+.tags{display:flex;gap:12px;margin-top:30px;justify-content:center}
+.tags .chip{font-size:20px;padding:12px 18px}
+.tags .chip svg{width:20px;height:20px}
+.gbtn{display:inline-flex;align-items:center;gap:12px;margin-top:40px;padding:20px 34px;border-radius:16px;font-size:26px;border:2px solid transparent;background:linear-gradient(#fff,#fff) padding-box,var(--gb) border-box}
+.navy{background:var(--navy);color:#fff;border-radius:16px;padding:20px 34px;font-size:26px;display:inline-flex;gap:12px;align-items:center;margin-top:40px}
+.url-big{font-size:34px;font-weight:500;margin-top:22px;background:#fff;border-radius:18px;padding:16px 28px;box-shadow:0 10px 30px #1b2a4a12;display:inline-flex;gap:14px;align-items:center}
+.url-big .ar{color:var(--orange)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const P={dl:'<path d="M8 2v8m0 0 3-3m-3 3L5 7M3 13h10"/>',up:'<path d="M8 11V3m0 0 3 3M8 3 5 6M3 13h10"/>',re:'<path d="M13 8a5 5 0 1 1-1.5-3.6M13 2v3h-3"/>',edit:'<path d="M10.5 3.5l2 2L6 12H4v-2l6.5-6.5Z"/>',route:'<circle cx="4" cy="4" r="1.6"/><circle cx="12" cy="12" r="1.6"/><path d="M5.5 4H10a2 2 0 0 1 0 4H6a2 2 0 0 0 0 4h4.5"/>',ship:'<rect x="1" y="2.5" width="14" height="11" rx="3"/><path d="M4 9.5h8l-1 2H5l-1-2Zm1.5-.5V7.5h5V9M7 7.5V6.5h2v1"/>',anchor:'<circle cx="8" cy="3.5" r="1.5"/><path d="M8 5v9M5 7.5h6M2.5 9.5a5.5 5.5 0 0 0 11 0"/>',search:'<circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/>',bell:'<path d="M4 11V7a4 4 0 0 1 8 0v4l1 1H3l1-1Zm3 3h2"/>',headset:'<path d="M3 9V8a5 5 0 0 1 10 0v1"/><rect x="2.5" y="9" width="2.5" height="4" rx="1"/><rect x="11" y="9" width="2.5" height="4" rx="1"/>',wallet:'<rect x="1.5" y="4" width="13" height="9" rx="2"/><path d="M1.5 6.5h13M10.5 9.5h2"/>',lock:'<rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>',key:'<circle cx="5" cy="10" r="3"/><path d="m7 8 6-6m-2 2 2 2"/>',mail:'<rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="m2 4.5 6 4.5 6-4.5"/>',doc:'<path d="M4 1.5h5l3 3v10H4z"/><path d="M9 1.5v3h3M6 8h4M6 10.5h4"/>',chart:'<circle cx="8" cy="8" r="6"/><path d="M8 2v6l4.5 4"/>',check:'<path d="m3 8.5 3 3 7-7"/>',user:'<circle cx="8" cy="5.5" r="2.8"/><path d="M2.5 14a5.5 5.5 0 0 1 11 0"/>',grid:'<rect x="2" y="2" width="5" height="5" rx="1.5"/><rect x="9" y="2" width="5" height="5" rx="1.5"/><rect x="2" y="9" width="5" height="5" rx="1.5"/><rect x="9" y="9" width="5" height="5" rx="1.5"/>',bolt:'<path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8l1-5.5Z"/>',arrow:'<path d="M3 8h10m-4-4 4 4-4 4"/>'};
+const I=n=>`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
+const CUR='<svg viewBox="0 0 24 24"><path d="M4 2.5v17.2l4.6-4.4 3 6.6 3-1.4-3-6.4h6.4L4 2.5Z" fill="#040404" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+const BOX=__BOXES__;
+
+/* shot: {src,x,y,w,kind:'browser'|'card'|'plain',url,anim,d,rings:[[box,d]],badges:[[n,x%,y%,d]],cur:{from:[x,y],to:box|[x,y],d,t}} */
+function shot(o){
+  const rings=(o.rings||[]).map(([b,d,pad=1.2])=>`<div class="ring" style="--d:${d}s;left:${b[0]-pad}%;top:${b[1]-pad*1.6}%;width:${b[2]+pad*2}%;height:${b[3]+pad*3.2}%"></div>`).join('');
+  const badges=(o.badges||[]).map(([n,x,y,d])=>`<div class="badge" style="--d:${d}s;left:${x}%;top:${y}%">${n}</div>`).join('');
+  let cur='';
+  if(o.cur){const c=o.cur,to=c.to.length===4?[c.to[0]+c.to[2]/2,c.to[1]+c.to[3]/2]:c.to;
+    cur=`<div class="cursor" style="--d:${c.d}s;--t:${c.t||1.1}s;--x0:${c.from[0]}%;--y0:${c.from[1]}%;--x1:${to[0]}%;--y1:${to[1]}%">${CUR}</div><div class="click" style="--d:${c.d+(c.t||1.1)}s;left:${to[0]}%;top:${to[1]}%"></div>`;}
+  const bar=o.kind==='browser'?`<div class="bbar"><i></i><i></i><i></i><div class="url">${I('lock')} ${o.url||'royalosl.com/portal/dashboard.html'}</div></div>`:'';
+  return `<div class="shot ${o.kind||'card'} ${o.anim||'zoom'}" style="--d:${o.d||0}s;left:${o.x||0}px;top:${o.y||0}px;width:${o.w}px"><div class="im">${bar}<img src="shots/${o.src}.png"><div class="area">${rings}${badges}${cur}</div></div></div>`;
+}
+const TOTALN=11;
+function feature(s,i){
+  const p0=((i-1)/TOTALN*100).toFixed(1)+'%',p1=(i/TOTALN*100).toFixed(1)+'%';
+  return `<div class="hdr"><img src="img/logo-a.png" alt=""><div class="prog"><span class="chip"><span>Client Portal</span> Tutorial</span><span>${String(i).padStart(2,'0')} / ${TOTALN}</span><span class="bar"><i style="--p0:${p0};--p1:${p1}"></i></span></div></div>
+  <div class="txt"><div class="step in" style="--d:.15s"><span class="n">${String(i).padStart(2,'0')}</span>${s.kicker}</div>
+    <h1 class="in" style="--d:.3s">${s.title}</h1><p class="lead in" style="--d:.45s">${s.lead}</p>
+    <ul class="pts">${s.pts.map((p,j)=>`<li class="in" style="--d:${(s.ptd||.9)+j*(s.pts_gap||.55)}s"><span class="k">${P[p[0]]?I(p[0]):p[0]}</span><span>${p[1]}</span></li>`).join('')}</ul></div>
+  <div class="stage">${s.shots.map(shot).join('')}</div>
+  <div class="foot">${I('lock').replace('<svg','<svg width="16" height="16"')}<b>royalosl.com</b> → Client Login</div>`;
+}
+const B=BOX;
+const SCENES=[
+ {dur:5,html:`<div class="center"><img class="logo in" style="--d:.1s" src="img/logo-a.png"><h1 class="in" style="--d:.35s">Your Client Portal</h1><p class="lead in" style="--d:.55s">A one-minute guide to tracking shipments, sharing documents and paying invoices — all in one place.</p>
+   <img class="ship zoom" style="--d:.7s" src="img/ship-a.png"><div class="shadow in" style="--d:.9s"></div>
+   <div class="tags">${[['route','Track'],['up','Upload'],['re','Rebook'],['wallet','Pay']].map(([ic,t],j)=>`<span class="chip in" style="--d:${1.2+j*.15}s">${I(ic)} ${t}</span>`).join('')}</div></div>`},
+ {dur:7,kicker:'Getting started',title:'Sign in',lead:'Open <b>royalosl.com</b> and click <b>Client Login</b> in the top menu.',
+  pts:[['mail','Use the email and password your account manager sent you'],['key','First time? You’ll be asked to set your own password'],['lock','Forgot it? Reset it with one click on the login page']],
+  shots:[{src:'login-filled',kind:'browser',url:'royalosl.com/portal',x:0,y:90,w:1020,d:.3,rings:[[B.login_email,1.4,.6],[B.login_pw,2.1,.6]],cur:{from:[40,95],to:B.login_btn,d:3.2,t:1.2}}]},
+ {dur:8,kicker:'Overview',title:'Your dashboard at a glance',lead:'Everything about your shipments on one screen.',ptd:1.1,pts_gap:.45,
+  pts:[['1','<b>Ongoing Shipment</b> — your next arrival'],['2','<b>Shipments by Port</b> — volumes at a glance'],['3','<b>Actions Required</b> — documents we need'],['4','<b>Search</b> — find any booking fast'],['5','<b>Tabs</b> — Shipments, Re-booking, Finance']],
+  shots:[{src:'dash',kind:'browser',x:0,y:90,w:1020,d:.3,badges:[[1,B.dash_ongoing[0]-1,B.dash_ongoing[1]-3,1.2],[2,B.dash_ports[0]-1,B.dash_ports[1]-3,1.65],[3,B.dash_actions[0]-1,B.dash_actions[1]-3,2.1],[4,B.dash_searchCard[0]-1,B.dash_searchCard[1]-3,2.55],[5,B.dash_tabs[0]-1,B.dash_tabs[1]-2,3.0]]}]},
+ {dur:6.5,kicker:'Top cards',title:'Ongoing Shipment',lead:'Your next arriving shipment, always on top.',
+  pts:[['ship','Booking number, mode and container type'],['anchor','Port of loading and arrival, with dates'],['arrow','<b>Manage</b> jumps straight to the full booking']],
+  shots:[{src:'c-ongoing',x:256,y:20,w:507,d:.3,rings:[[B.ong_manage,2.4,1.6]],cur:{from:[30,90],to:B.ong_manage,d:3.2}}]},
+ {dur:7,kicker:'Top cards',title:'Shipments by Port',lead:'See where your containers are moving.',
+  pts:[['chart','Containers per port, with the total in the middle'],['re','Switch between <b>Import</b> and <b>Export</b>'],['dl','<b>Download Full Report</b> as a spreadsheet']],
+  shots:[{src:'c-ports',x:0,y:30,w:480,d:.3,rings:[[B.ports_toggle,1.8,1.6]],cur:{from:[60,80],to:[B.ports_toggle[0]+B.ports_toggle[2]*.78,B.ports_toggle[1]+B.ports_toggle[3]/2],d:2.2,t:1}},
+         {src:'c-ports-export',anim:'slide',x:530,y:30,w:480,d:3.6,rings:[[B.ports_csv,4.6,1.6]]}]},
+ {dur:8.5,kicker:'Top cards',title:'Actions Required',lead:'Documents we’re waiting for — upload them in seconds.',
+  pts:[['doc','Each item shows the booking and the document needed'],['up','Click it — the upload form opens with the right type'],['bell','Your account manager is notified instantly']],
+  shots:[{src:'c-actions',x:0,y:20,w:507,d:.3,rings:[[B.act_first,1.5,1.4]],cur:{from:[70,85],to:[50,22],d:2,t:1.1}},
+         {src:'d-upload',anim:'slide',x:440,y:190,w:580,d:3.4}]},
+ {dur:6,kicker:'Top cards',title:'Search Shipments',lead:'Find any shipment in a second.',
+  pts:[['search','Type a booking, B/L or container number'],['anchor','Results show the port of discharge and date'],['route','Click a result to open live tracking']],
+  shots:[{src:'c-search-q',x:228,y:30,w:565,d:.3,rings:[[B.search_input,1.5,1.4]]}]},
+ {dur:8.5,kicker:'Shipments tab',title:'Your bookings & documents',lead:'Every active booking with its route, status and paperwork.',
+  pts:[['dl','Grey chips — download Booking Confirmation, B/L Draft, OBL'],['up','Red chip — a document we still need, click to upload'],['re','<b>Upload Documents</b> or <b>Rebook Shipment</b> anytime']],
+  shots:[{src:'c-booking',x:0,y:110,w:1020,d:.3,rings:[[B.bk_docs,1.8,.6],[B.bk_missing,3.4,.6],[[B.bk_upload[0],B.bk_upload[1],B.bk_upload[2]+B.bk_rebook[2]+1.3,B.bk_upload[3]],5,.6]]},
+         {src:'c-past',x:0,y:440,w:1020,d:1}]},
+ {dur:7,kicker:'Shipments tab',title:'Live tracking',lead:'Know exactly where your cargo is.',
+  pts:[['route','Click <b>See Live Tracking</b> on any booking'],['check','Every stage from booking to delivery'],['ship','Vessel, voyage, container and ETA']],
+  shots:[{src:'c-booking',x:0,y:0,w:1020,d:.3,rings:[[B.bk_track,1.2,.6]],cur:{from:[70,80],to:B.bk_track,d:1.4,t:1}},
+         {src:'d-track',anim:'slide',x:520,y:150,w:470,d:2.9}]},
+ {dur:8,kicker:'Re-booking tab',title:'Rebook in one click',lead:'Ship the same route again without starting over.',
+  pts:[['re','<b>Rebook Shipment</b> copies a past booking'],['edit','<b>Edit &amp; Rebook</b> to change cargo, quantity or ports'],['check','Follow it: Requested → Quoted → Booked']],
+  shots:[{src:'d-rebook',x:0,y:0,w:520,d:.3},{src:'p-rebook',anim:'slide',x:250,y:560,w:770,d:3.2}]},
+ {dur:8,kicker:'Finance tab',title:'Invoices & payments',lead:'Your account with Royal Ocean, always up to date.',
+  pts:[['wallet','Outstanding balance and next payment due'],['dl','Download any invoice as a PDF, or your statement'],['check','<b>Pay</b> shows our bank details and your reference']],
+  shots:[{src:'p-fin',x:0,y:40,w:1020,d:.3},{src:'d-pay',anim:'slide',x:470,y:500,w:540,d:3.2}]},
+ {dur:7.5,kicker:'Help & account',title:'We’re one click away',lead:'Use the buttons at the top right of your dashboard.',
+  pts:[['headset','<b>Support</b> — contact your account manager'],['bell','<b>Notifications</b> — actions and arrivals'],['user','<b>Your initials</b> — change password or sign out']],
+  shots:[{src:'c-header',x:0,y:0,w:1020,d:.3,rings:[[B.hdr_help,1.2,.5],[B.hdr_bell,2.6,.5],[B.hdr_me,4,.5]]},
+         {src:'d-contact',x:0,y:150,w:500,d:1.6},{src:'pop-bell',anim:'slide',x:540,y:120,w:290,d:3},{src:'pop-me',anim:'slide',x:820,y:140,w:200,d:4.3}]},
+ {dur:6,html:`<div class="center"><img class="logo in" style="--d:.1s" src="img/logo-a.png"><h1 class="in" style="--d:.3s">You’re all set.</h1><p class="lead in" style="--d:.5s">Track, upload, rebook and pay — any time, on any device.</p>
+   <div class="url-big zoom" style="--d:.8s">${I('lock').replace('<svg','<svg width="26" height="26"')} royalosl.com <span class="ar">→</span> Client Login</div>
+   <div class="tags">${[['route','Track'],['up','Upload'],['re','Rebook'],['wallet','Pay']].map(([ic,t],j)=>`<span class="chip in" style="--d:${1.1+j*.12}s">${I(ic)} ${t}</span>`).join('')}</div><p class="lead in" style="--d:1.6s;font-size:24px;margin-top:30px">Questions? Your account manager is one click away.</p></div>`}
+];
+const root=document.getElementById('root');let n=0;
+SCENES.forEach(s=>{const el=document.createElement('section');el.className='scene';el.dataset.dur=s.dur;el.style.setProperty('--dur',s.dur+'s');el.innerHTML=s.html||feature(s,++n);root.appendChild(el);});
+const els=[...document.querySelectorAll('.scene')],starts=[];let acc=0;els.forEach(e=>{starts.push(acc);acc+=+e.dataset.dur});
+window.TOTAL=acc;window.STARTS=starts;window.DURS=SCENES.map(s=>s.dur);
+window.seekScene=(i,t)=>{els.forEach((e,j)=>e.classList.toggle('on',j===i));els[i].getAnimations({subtree:true}).forEach(a=>{a.pause();a.currentTime=t*1000});};
+window.seek=T=>{let i=starts.length-1;while(i>0&&starts[i]>T)i--;seekScene(i,T-starts[i]);};
+window.ready=Promise.all([document.fonts.ready,...[...document.images].map(im=>im.complete?1:new Promise(r=>im.onload=im.onerror=r))]);
+seekScene(0,0);
+</script>
+</body>
+</html>
