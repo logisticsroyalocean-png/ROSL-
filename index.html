@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Royal Ocean — Legendary Shipping</title>
-<meta name="claude:search" content="Landing page for a freight forwarding and NVOCC company, built from its Figma design. Visitors read the Legendary Shipping pitch, browse sea, air and road services in a sliding carousel, explore the Royal One managed logistics tabs, and answer a short three-question booking quiz. Clean white layout with brushed-metal 3D objects, an orange-to-blue gradient accent and the Onest typeface.">
+<meta name="claude:search" content="Landing page for a freight forwarding and NVOCC company, built from its Figma design. Visitors read the Legendary Shipping pitch, browse sea, air and road services in a sliding carousel, explore the Royal One managed logistics tabs, see customer logos and feedback, and answer a short three-question booking quiz. Clean white layout with brushed-metal 3D objects, an orange-to-blue gradient accent and the Onest typeface.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -150,9 +150,11 @@ header nav .links{display:flex;gap:8px}
 .track::-webkit-scrollbar,.tabs::-webkit-scrollbar{display:none}
 .card{flex:none;width:650px;aspect-ratio:650/599;border-radius:46px;background:#f5f5f5;cursor:pointer;position:relative;overflow:hidden;display:grid;place-items:center;transition:background .4s}
 .card.on{background:radial-gradient(60% 55% at 30% 25%,#bcd3ffcc,#0000),radial-gradient(50% 45% at 80% 95%,#ffcfa0bb,#0000),#fff}
-.card img{width:78%;max-height:78%;object-fit:contain;transform:scaleX(-1) rotate(-7deg);filter:drop-shadow(0 40px 30px #0002);transition:transform .6s}
-.card.on img{transform:scaleX(-1) rotate(-7deg) translateY(-8px)}
-.card.flat img{transform:none;width:66%}
+.card img{height:auto;max-width:none;object-fit:fill;transform:var(--t);filter:drop-shadow(0 34px 22px #0000001f);transition:translate .6s;position:relative;z-index:1}
+.card::after{content:"";position:absolute;left:18%;right:18%;bottom:17%;height:6%;border-radius:50%;background:radial-gradient(closest-side,#0000002e,#0000);filter:blur(4px)}
+.card.on img{translate:0 -8px}
+.card.past{opacity:0}.card{transition:background .4s,opacity .5s}
+
 .services .nav{position:absolute;bottom:62px;left:430px;right:20px;display:flex;justify-content:space-between;pointer-events:none}
 .services .nav button{pointer-events:auto;width:62px;height:62px;border-radius:18px}
 .services .nav img{width:26px;height:26px;filter:invert(1)}
@@ -188,6 +190,22 @@ header nav .links{display:flex;gap:8px}
 .note{font-size:13px;color:var(--soft);margin-top:12px}
 @media(max-width:640px){.proof .row{grid-template-columns:1fr;gap:36px}.quote{grid-template-columns:1fr;gap:12px}.quote>img{width:44px}}
 
+/* customers */
+.cust{max-width:1444px;margin:140px auto 0;padding:0 34px}
+.cust h2{font-weight:600;font-size:64px;line-height:.95;letter-spacing:-1.5px}
+.cust h2+p{color:var(--mute);font-size:20px;margin-top:18px}
+.cust .logos{display:flex;flex-wrap:wrap;justify-content:center;gap:16px;margin-top:48px}
+.cust .logos div{flex:0 0 calc((100% - 64px)/5);height:168px;border:1px solid #e3e3e3;border-radius:28px;display:grid;place-items:center;background:#fff;padding:22px}
+.cust .logos img{max-height:112px;max-width:min(100%,210px);width:auto;height:auto;object-fit:contain}
+.cust .names{list-style:none;margin:32px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.cust .names li{border:1px solid #dfdfdf;border-radius:10px;padding:8px 14px;font-size:15px;font-weight:400}
+.says{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.says div{border:1px solid #e3e3e3;border-radius:28px;padding:30px;display:flex;flex-direction:column;justify-content:space-between;gap:34px}
+.says p{font-size:24px;font-weight:400;line-height:1.25;letter-spacing:-.5px}
+.says b{display:block;font-weight:600;font-size:17px}
+.says small{display:block;color:#6b6b6b;font-size:14px;font-weight:400;margin-top:3px}
+@media(max-width:640px){.cust{margin-top:70px;padding:0 16px}.cust h2{font-size:40px}.cust .logos{gap:10px;margin-top:32px}.cust .logos div{flex-basis:calc((100% - 10px)/2);height:116px;border-radius:20px;padding:14px}.cust .logos img{max-height:84px}.says{grid-template-columns:minmax(0,1fr);gap:12px}.says div{padding:22px;gap:22px}.says p{font-size:20px}}
+
 /* cta */
 .cta{position:relative;max-width:1443px;margin:90px auto 0;border:1px solid var(--line);border-radius:32px;overflow:hidden;min-height:795px}
 .cta .orb{position:absolute;left:calc(50% + 231px);top:121px;width:532px;aspect-ratio:1;transform:translateX(-50%);border-radius:50%;overflow:hidden}
@@ -206,6 +224,7 @@ header nav .links{display:flex;gap:8px}
 .cta .copy h2,.cta .copy p,.quiz{transition:opacity .25s}
 .cta.fading .copy h2,.cta.fading .copy p,.cta.fading .quiz{opacity:0}
 .pre{font-size:13px;color:var(--soft);margin-top:10px}
+.opts .wa{background:#25d366;border-color:#25d366;color:#fff;border-radius:24px;font-size:20px;padding:16px 26px}.opts .wa:hover{background:#1da851;border-color:#1da851}
 .opts{display:flex;flex-wrap:wrap;gap:14px}
 .opts button{background:#fff;border:1px solid #d5d5d5;border-radius:24px;padding:18px 28px;font-size:22px;font-weight:400;letter-spacing:-.5px}
 .opts button:hover{border-color:var(--orange)}
@@ -398,6 +417,12 @@ html.loading{overflow:hidden}
 </section>
 </div>
 
+<section class="cust" id="customers" aria-labelledby="cust-h">
+  <h2 id="cust-h">Our customers</h2><p>Our team has worked with around 250 importers and exporters. Here are some of them.</p>
+  <div class="logos"><div><img src="assets/cust-phoenix.png" alt="Phoenix Batteries" loading="lazy"></div><div><img src="assets/cust-osaka.png" alt="Osaka Lighting" loading="lazy"></div><div><img src="assets/cust-mds.png" alt="MDS Group of Companies" loading="lazy"></div><div><img src="assets/cust-imtiaz.png" alt="Imtiaz Enterprises Pakistan" loading="lazy"></div><div><img src="assets/cust-threads.png" alt="Threads Connect" loading="lazy"></div><div><img src="assets/cust-aaa.png" alt="AAA Solutions" loading="lazy"></div><div><img src="assets/cust-nizam.png" alt="Nizam" loading="lazy"></div><div><img src="assets/cust-ieu.png" alt="IEU" loading="lazy"></div><div><img src="assets/cust-minex.png" alt="Minex International" loading="lazy"></div><div style="background:#012329;border-color:#012329"><img src="assets/cust-thal.png" alt="Thal Limited" loading="lazy"></div><div><img src="assets/cust-scilife.png" alt="Scilife Pharma" loading="lazy"></div><div style="background:#444443;border-color:#444443"><img src="assets/cust-iac.png" alt="Iftekhar Ahmed &amp; Co" loading="lazy"></div><div><img src="assets/cust-cotton.png" alt="Cotton Empire" loading="lazy"></div><div><img src="assets/cust-texworld.png" alt="Tex World Bath Fashion" loading="lazy"></div><div><img src="assets/cust-fmfoods.png" alt="FM Foods" loading="lazy"></div></div>
+  <ul class="names"><li>A.K International</li><li>Amna Textile</li><li>A.S.F Impex</li><li>Friends Services</li><li>Himalayan Salt Co</li><li>International Rice Traders</li><li>Khan Garments</li><li>Liberty Gold Rags</li><li>Majestic Stone</li><li>M.Y.U Textile</li><li>Patel &amp; Sons</li><li>Raheem &amp; Sons</li><li>Reclaimed Apparel</li><li>WSW International</li></ul>
+</section>
+
 <div class="wrap">
 <section class="game" aria-labelledby="game-h" id="game"></section>
 </div>
@@ -407,16 +432,8 @@ html.loading{overflow:hidden}
   <div class="row">
     <p class="claim" id="claim"></p>
     <div>
-      <div class="quote">
-        <img src="assets/quote.svg" alt="">
-        <div>
-          <div class="tags"><span>Rotterdam → Karachi</span><span>FCL Textiles</span></div>
-          <h3>We’ve Never Waited More Than A Day For Carrier Confirmation.</h3>
-          <p>Before, it took two to three days to secure a vessel slot. Since switching to Royal Ocean, every booking — for months now — has been confirmed in less than 24 hours.</p>
-        </div>
-      </div>
-      <div class="who"><div class="p"><div class="av">C</div><div><b>Client name</b><small>Role, company</small></div></div></div>
-      <p class="note">Sample quote from the design. Swap in a real client’s words and name before launch.</p>
+      <div class="says"><div><p>Really happy with the service, including our help getting the cargo delivered.</p><span><b>Majestic Stone</b><small>Multiple containers of marble, Port Qasim to Genoa</small></span></div><div><p>Thrilled with how the shipment was handled.</p><span><b>Himalayan Salt Co</b><small>Himalayan salt, Port Qasim to Bremerhaven</small></span></div><div><p>Happy with the service.</p><span><b>Iftekhar Ahmed Food &amp; Beverages</b><small>Multiple containers of food products, Port Qasim to London Gateway</small></span></div><div><p>Wants to do future business with us.</p><span><b>Reclaimed Apparel</b><small>Multiple containers of textiles, Port Qasim to Rotterdam</small></span></div></div>
+      <p class="note">Feedback given to our team, summarised in our words.</p>
     </div>
   </div>
 </section>
@@ -500,21 +517,21 @@ drawRo();
 
 // services carousel
 const sv=[
- ['Sea Freight','svc-2','Best suited for high-volume, non-urgent cargo. Flexible timelines, optimized routes, and cost-efficient delivery.',['Bulk Containers','Long-Distance Trade','Flexible Timelines']],
- ['Air Freight','svc-1','For cargo that can’t wait. Priority space, short transit times and close tracking from airport to airport.',['Urgent Orders','High-Value Goods','Samples']],
- ['Road Freight','svc-3','Inland and cross-border trucking that links ports, factories and warehouses without extra hand-offs.',['Port Haulage','Cross-Border','Last Mile']],
- ['NVOCC Containers','svc-container','Our own container control on key lanes gives you firmer space and faster confirmations.',['FCL','Cross-Trade','Firm Slots']],
- ['Royal One','crown','A complete control layer of your supply chain. One system that owns every step, enforces accountability, and keeps your shipment on schedule.',['End-to-End Supply Chain Management','Real-Time Updates','Full Visibility']],
- ['Consultation','svc-tophat','An expert eye on your current lanes, free of charge. Spot risks, find efficiencies, and see how Royal Ocean would improve your flow before you commit.',['Risk & Cost Clarity','Free Expert Assessment','Actionable Lane Insights']]
+ ['Sea Freight','svc-2','Best suited for high-volume, non-urgent cargo. Flexible timelines, optimized routes, and cost-efficient delivery.',['Bulk Containers','Long-Distance Trade','Flexible Timelines'],[96,743/234,'rotate(6.9deg) scaleX(-1)']],
+ ['Air Freight','svc-1','A reliable option for time-sensitive cargo. Scheduled departures, global lanes, and constant tracking.',['Urgent Shipments','Remote Destinations','Lightweight Goods'],[94,712/224,'rotate(6.9deg) scaleX(-1)']],
+ ['Land Freight','svc-3','Reliable domestic and cross-border movement. Route planning, door-to-door coordination, and secured trucking solutions.',['Inland Distribution','Cross-Border Trade','Last-Mile Access'],[86,605/297,'rotate(3.1deg) scaleX(-1)']],
+ ['Customs Clearance','svc-container','Full documentation and border coordination that removes the guesswork. From HS codes to duties, we make sure your cargo clears without penalties every time.',['Import/Export Filing','Duty Handling','Multi-Modal Shipments'],[84,567/255,'rotate(6.1deg)']],
+ ['Royal One','crown','A complete control layer of your supply chain. One system that owns every step, enforces accountability, and keeps your shipment on schedule.',['End-to-End Supply Chain Management','Real-Time Updates','Full Visibility'],[74,776/458,'none']],
+ ['Consultation','svc-tophat','An expert eye on your current lanes, free of charge. Spot risks, find efficiencies, and see exactly how Royal Ocean would improve your flow before you commit.',['Risk & Cost Clarity','Free Expert Assessment','Actionable Lane Insights'],[64,552/360,'none']]
 ];
 const track=$('track'),pin=$('svcPin'),secS=pin.querySelector('.services');
 pin.style.height=`calc(var(--vh,100vh)*${1+sv.length*.6})`;
 pin.insertAdjacentHTML('afterbegin',sv.map((_,i)=>`<i class="mk" style="top:calc(var(--vh,100vh)*${i*.6+.01})"></i>`).join(''));
 const mks=[...pin.querySelectorAll('.mk')];
-track.innerHTML=sv.map((s,i)=>`<div class="card${s[1]=='crown'?' flat':''}" data-i="${i}"><img src="assets/${s[1]}.webp" alt="${s[0]}" loading="lazy"></div>`).join('');
+track.innerHTML=sv.map((s,i)=>`<div class="card" data-i="${i}"><img src="assets/${s[1]}.webp" alt="${s[0]}" style="width:${s[4][0]}%;aspect-ratio:${s[4][1].toFixed(3)};--t:${s[4][2]}"></div>`).join('');
 const cards=[...track.children];let svI=-1;
 const arw=(d,l,rot)=>`<button data-d="${d}" aria-label="${l} service"><img src="assets/chevron-cta.svg" alt="" style="transform:rotate(${rot}deg)"></button>`;
-const setSv=i=>{if(i==svI)return;svI=i;cards.forEach((c,k)=>c.classList.toggle('on',k==i));
+const setSv=i=>{if(i==svI)return;svI=i;cards.forEach((c,k)=>{c.classList.toggle('on',k==i);c.classList.toggle('past',k<i)});
  const step=cards[0].offsetWidth+(parseFloat(getComputedStyle(track).columnGap)||22);track.style.transform=`translateX(${-i*step}px)`;
  const s=sv[i];$('svc').innerHTML=`<h3>${arw(-1,'Previous',-90)}<span>${s[0]}</span>${arw(1,'Next',90)}</h3><p>${s[2]}</p><div class="cap">Ideal for</div><div class="pills">${s[3].map(t=>`<span class="pill">${t}</span>`).join('')}</div><div class="dots">${sv.map((_,k)=>`<i class="${k==i?'on':''}"></i>`).join('')}</div>`};
 const go=i=>{i=Math.max(0,Math.min(sv.length-1,i));mks[i].scrollIntoView({behavior:'smooth',block:'start'});setSv(i)};
@@ -554,9 +571,10 @@ const paint=()=>{const h=$('cta-h'),p=document.querySelector('.cta .copy p'),q=$
  const bar=`<div class="bar">${qs.map((_,i)=>`<i class="${i<=qI?'on':''}"></i>`).join('')}</div>`;
  if(qI<0){h.innerHTML=intro[0];p.textContent=intro[1];q.innerHTML=`<div class="opts"><button data-start>Let’s Start</button></div>`+bar}
  else if(qI<qs.length){h.textContent=qs[qI][0];p.textContent=qs[qI][1];q.innerHTML=`<p class="q">${qI+1} of ${qs.length}</p><div class="opts">${qs[qI][2].map(o=>`<button class="${ans[qI]==o?'on':''}" data-o="${o}">${o}</button>`).join('')}</div>`+bar}
- else{h.innerHTML='<span class="g">Thanks</span> – you’re on our radar now';p.textContent='Our team will review your details and get in touch within a few hours.';q.innerHTML=`<p class="q">Your plan: ${ans.join(' · ')}</p><div class="opts"><button data-reset>Start Over</button></div><p class="pre">Preview: answers aren’t sent anywhere yet.</p>`+bar}};
+ else{h.innerHTML='<span class="g">Thanks</span> – you’re on our radar now';p.textContent='Your answers are ready in WhatsApp. Press send and our team will get in touch within a few hours.';q.innerHTML=`<p class="q">Your plan: ${ans.join(' · ')}</p><div class="opts"><a class="btn wa" href="${waLink()}" target="_blank" rel="noopener">Send on WhatsApp</a><button data-reset>Start Over</button></div>`+bar}};
+function waLink(){const lines=['Hello Royal Ocean, I filled in the shipment form on royalosl.com.',''].concat(qs.map((x,i)=>`${x[0]} ${ans[i]||'-'}`));return 'https://wa.me/923395007675?text='+encodeURIComponent(lines.join('\n'))}
 const drawQ=()=>{cta.classList.add('fading');setTimeout(()=>{paint();cta.classList.remove('fading')},250)};
-$('quiz').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-start'))qI=0;else if(b.hasAttribute('data-reset')){qI=-1;ans.length=0}else{ans[qI]=b.dataset.o;qI++}drawQ()};
+$('quiz').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-start'))qI=0;else if(b.hasAttribute('data-reset')){qI=-1;ans.length=0}else{ans[qI]=b.dataset.o;qI++;if(qI==qs.length){try{window.open(waLink(),'_blank','noopener')}catch(_){}}}drawQ()};
 document.querySelector('.cta .play').onclick=()=>{if(qI<0){qI=0;drawQ()}};
 $('qback').onclick=()=>{if(qI>-1){qI--;drawQ()}};
 $('qnext').onclick=()=>{if(qI<0||(qI<qs.length&&ans[qI])){qI++;drawQ()}};
