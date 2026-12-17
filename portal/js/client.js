@@ -64,20 +64,14 @@
       <div class="leg"><span class="cap">Port of arrival • ${UI.date(s.eta)} (ETA)</span><span class="port"><span class="pi">${I('anchor')}</span>${E(b.name)} • ${E(b.country)}</span></div>`;
   }
 
-  const PAL = ['url(#dg)', '#7a7a7a', '#a9a9a9', '#bcbcbc', '#cfcfcf', '#e0e0e0', '#949494'];
-  const LEG = ['#7f9fe0', '#9a9a9a', '#b5b5b5', '#c4c4c4', '#d4d4d4', '#e2e2e2', '#a5a5a5'];
   function cardPorts() {
     const list = mine().filter(s => s.dir === donutDir);
     const by = {};
     list.forEach(s => { const p = DB.port(donutDir === 'IMPORT' ? s.pol : s.pod).name; by[p] = (by[p] || 0) + s.qty; });
     const rows = Object.entries(by).sort((a, b) => b[1] - a[1]);
-    const total = rows.reduce((n, r) => n + r[1], 0);
-    const C = 2 * Math.PI * 42; let off = 0;
-    const arcs = rows.map(([, v], i) => { const len = total ? v / total * C : 0; const g = rows.length > 1 ? 1.4 : 0; const a = `<circle cx="50" cy="50" r="42" fill="none" stroke="${PAL[i % PAL.length]}" stroke-width="17" stroke-dasharray="${Math.max(len - g, 0)} ${C}" stroke-dashoffset="${-off}"/>`; off += len; return a; }).join('');
     $('ports').innerHTML = `<div class="hd"><h3>Shipments by Port</h3><button class="link" id="csv">Download Full Report</button></div>
       <div class="seg" role="group" aria-label="Direction"><button type="button" data-dir="IMPORT" aria-pressed="${donutDir === 'IMPORT'}">Import</button><button type="button" data-dir="EXPORT" aria-pressed="${donutDir === 'EXPORT'}">Export</button></div>
-      <div class="donut" role="img" aria-label="${rows.map(r => `${r[0]} ${r[1]}`).join(', ') || 'No data'}"><svg viewBox="0 0 100 100"><defs><linearGradient id="dg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#5aa5e6"/><stop offset=".55" stop-color="#b9bde8"/><stop offset="1" stop-color="#f0c3ad"/></linearGradient></defs><circle cx="50" cy="50" r="42" fill="none" stroke="#ececef" stroke-width="17"/>${arcs}</svg><div class="c"><small>Total</small><b class="num">${total}</b></div></div>
-      <div class="legend">${rows.map(([p, v], i) => `<span style="color:${LEG[i % LEG.length]}"><i${i ? '' : ' class="g"'}></i><span style="color:var(--ink)">${E(p)} &nbsp;<span class="muted">${Math.round(v / total * 100)}%</span></span></span>`).join('') || '<span class="muted">No ' + donutDir.toLowerCase() + ' shipments yet</span>'}</div>`;
+      ${UI.donut(rows, 'No ' + donutDir.toLowerCase() + ' shipments yet')}`;
     $('ports').querySelectorAll('[data-dir]').forEach(b => b.onclick = () => { donutDir = b.dataset.dir; cardPorts(); });
     $('csv').onclick = downloadCsv;
   }

@@ -365,6 +365,15 @@
       if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
       t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
     },
+    /* donut chart + legend used by both the client dashboard and the admin panel. rows = [[label, value], ...] */
+    donut(rows, empty) {
+      const PAL = ['url(#dg)', '#7a7a7a', '#a9a9a9', '#bcbcbc', '#cfcfcf', '#e0e0e0', '#949494'];
+      const LEG = ['#7f9fe0', '#9a9a9a', '#b5b5b5', '#c4c4c4', '#d4d4d4', '#e2e2e2', '#a5a5a5'];
+      const total = rows.reduce((n, r) => n + r[1], 0), C = 2 * Math.PI * 42, g = rows.length > 1 ? 1.4 : 0; let off = 0;
+      const arcs = rows.map(([, v], i) => { const len = total ? v / total * C : 0; const a = `<circle cx="50" cy="50" r="42" fill="none" stroke="${PAL[i % PAL.length]}" stroke-width="17" stroke-dasharray="${Math.max(len - g, 0)} ${C}" stroke-dashoffset="${-off}"/>`; off += len; return a; }).join('');
+      return `<div class="donut" role="img" aria-label="${UI.esc(rows.map(r => `${r[0]} ${r[1]}`).join(', ') || 'No data')}"><svg viewBox="0 0 100 100"><defs><linearGradient id="dg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#5aa5e6"/><stop offset=".55" stop-color="#b9bde8"/><stop offset="1" stop-color="#f0c3ad"/></linearGradient></defs><circle cx="50" cy="50" r="42" fill="none" stroke="#ececef" stroke-width="17"/>${arcs}</svg><div class="c"><small>Total</small><b class="num">${total}</b></div></div>
+        <div class="legend">${rows.map(([p, v], i) => `<span style="color:${LEG[i % LEG.length]}"><i${i ? '' : ' class="g"'}></i><span style="color:var(--ink)">${UI.esc(p)} &nbsp;<span class="muted">${Math.round(v / total * 100)}%</span></span></span>`).join('') || `<span class="muted">${UI.esc(empty || 'No data yet')}</span>`}</div>`;
+    },
     icon(name) {
       const p = {
         dl: '<path d="M8 2v8m0 0 3-3m-3 3L5 7M3 13h10"/>',
@@ -380,6 +389,9 @@
         headset: '<path d="M3 9V8a5 5 0 0 1 10 0v1"/><rect x="2.5" y="9" width="2.5" height="4" rx="1"/><rect x="11" y="9" width="2.5" height="4" rx="1"/><path d="M12.2 13a3 3 0 0 1-3 2H8"/>',
         shipbox: '<rect x="1" y="2.5" width="14" height="11" rx="3"/><path d="M4 9.5h8l-1 2H5l-1-2Zm1.5-.5V7.5h5V9M7 7.5V6.5h2v1"/>',
         chev: '<path d="m6 4 4 4-4 4"/>',
+        users: '<circle cx="6" cy="5.5" r="2.5"/><path d="M1.5 13.5a4.5 4.5 0 0 1 9 0M11 3.2a2.5 2.5 0 0 1 0 4.6M12.5 9.5a4.5 4.5 0 0 1 2 4"/>',
+        grid: '<rect x="2" y="2" width="5" height="5" rx="1.5"/><rect x="9" y="2" width="5" height="5" rx="1.5"/><rect x="2" y="9" width="5" height="5" rx="1.5"/><rect x="9" y="9" width="5" height="5" rx="1.5"/>',
+        check: '<path d="m3 8.5 3 3 7-7"/>',
         help: '<circle cx="8" cy="8" r="6"/><path d="M6.3 6.3a1.8 1.8 0 1 1 2.4 1.7c-.5.2-.7.6-.7 1V10M8 12v.01"/>',
         box: '<path d="M2 5l6-3 6 3v6l-6 3-6-3V5Zm0 0 6 3 6-3M8 8v6"/>',
         wallet: '<rect x="2" y="4" width="12" height="9" rx="2"/><path d="M2 7h12M11 10h1"/>',

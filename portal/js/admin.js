@@ -15,14 +15,17 @@
   const close = () => dlg.close();
 
   /* ---------- header ---------- */
-  $('idchips').innerHTML = `<span class="chip"><span>Signed in:</span> ${E(me.name)}</span><span class="chip"><span>Role:</span> ${isAdmin ? 'Admin' : 'Staff'}</span><span class="chip"><span>Date:</span> ${UI.short(today())}</span>`;
+  $('idchips').innerHTML = `<span class="chip"><span>Staff Workspace</span></span><span class="chip"><span>Signed in:</span> ${E(me.name)}</span><span class="chip"><span>Role:</span> ${isAdmin ? 'Admin' : 'Staff'}</span><span class="chip"><span>Date:</span> ${UI.short(today())}</span>`;
+  document.querySelectorAll('[data-ic]').forEach(b => b.innerHTML = I(b.dataset.ic));
   $('meBtn').textContent = me.name.slice(0, 2).toUpperCase();
   $('meBtn').style.background = me.color;
   $('mePop').innerHTML = `<div class="who"><b>${E(me.name)}</b><small class="muted">${E(me.title)} · ${isAdmin ? 'Admin' : 'Staff'}</small></div>${DB.live ? '' : '<a href="../dashboard.html" id="asClient">View client portal (demo client)</a>'}<button type="button" id="outBtn">${I('out')} Sign out</button>`;
   $('outBtn').onclick = Auth.logout;
   if (!DB.live) $('asClient').onclick = e => { e.preventDefault(); sessionStorage.setItem('rosl.portal.session', JSON.stringify({ id: 'c-1', kind: 'client' })); location.href = '../dashboard.html'; };
-  $('meBtn').onclick = e => { e.stopPropagation(); $('mePop').classList.toggle('open'); };
-  document.addEventListener('click', e => { if (!e.target.closest('.pop')) $('mePop').classList.remove('open'); });
+  const pops = () => document.querySelectorAll('.pop.open');
+  const toggle = id => e => { e.stopPropagation(); const p = $(id), o = !p.classList.contains('open'); pops().forEach(x => x.classList.remove('open')); p.classList.toggle('open', o); };
+  $('meBtn').onclick = toggle('mePop'); $('gearBtn').onclick = toggle('mePop'); $('bellBtn').onclick = toggle('bellPop');
+  document.addEventListener('click', e => { if (!e.target.closest('.pop')) pops().forEach(x => x.classList.remove('open')); });
 
   /* ---------- numbers ---------- */
   const active = () => D.shipments.filter(s => s.stage < 6);
@@ -31,12 +34,75 @@
   const attention = s => s.delayed || (s.pending || []).length > 0 || s.buy > s.sell;
 
   const SECTIONS = [
-    ['overview', 'Overview'], ['jobs', 'Jobs & Shipments'], ['requests', 'Booking Requests'],
-    ['clients', 'Clients & Portal Access'], ['finance', 'Finance'], ['team', 'Team & Roles']
+    ['overview', 'Overview', 'grid'], ['jobs', 'Jobs', 'shipbox'], ['requests', 'Requests', 're'],
+    ['clients', 'Clients', 'users'], ['finance', 'Finance', 'wallet'], ['team', 'Team', 'gear']
   ];
   function nav(cur) {
     const badge = { requests: D.requests.filter(r => r.status === 'Requested').length, overview: isAdmin ? D.approvals.filter(a => a.status === 'Pending').length : 0 };
-    $('anav').innerHTML = SECTIONS.map(([k, l]) => `<a href="#${k}"${k === cur ? ' aria-current="page"' : ''}>${l}${badge[k] ? `<span class="n">${badge[k]}</span>` : ''}</a>`).join('');
+    $('anav').innerHTML = SECTIONS.map(([k, l, ic]) => `<a href="#${k}"${k === cur ? ' aria-current="page"' : ''}>${I(ic)} ${l}${badge[k] ? `<span class="n">${badge[k]}</span>` : ''}</a>`).join('');
+  }
+
+  /* ---------- top cards (same layout as the client dashboard) ---------- */
+  let donutDir = 'IMPORT', topQ = '';
+  function tops() {
+    const recv = D.invoices.reduce((n, v) => n + bal(v), 0), od = D.invoices.filter(overdue).reduce((n, v) => n + bal(v), 0);
+    const pay14 = D.payables.filter(p => p.status !== 'Paid' && UI.days(p.due) <= 14), payTotal = pay14.reduce((n, p) => n + p.amount, 0);
+    const inn = D.invoices.filter(v => bal(v) > 0 && UI.days(v.due) <= 14).reduce((n, v) => n + bal(v), 0), net = inn - payTotal;
+    const margin = active().reduce((n, s) => n + s.sell - s.buy, 0), sell = active().reduce((n, s) => n + s.sell, 0);
+    const att = active().filter(attention);
+    $('kToday').innerHTML = `<div class="hd"><h3><span class="live"></span>Today at Royal Ocean</h3><a class="link" href="#jobs">Manage</a></div>
+      <div class="tiles">
+        <a class="tile" href="#jobs"><small>Open jobs</small><b class="num">${active().length}</b><em class="${att.length ? 'warn' : 'up'}">${att.length} need attention</em></a>
+        <a class="tile" href="#finance"><small>Receivables</small><b class="num">${UI.money(recv)}</b><em class="${od ? 'down' : 'up'}">${od ? UI.money(od) + ' overdue' : 'Nothing overdue'}</em></a>
+        <a class="tile" href="#finance"><small>Agents · 14 days</small><b class="num">${UI.money(payTotal)}</b><em class="warn">${pay14.length} payment(s)</em></a>
+        <div class="tile"><small>Margin · open jobs</small><b class="num">${UI.money(margin)}</b><em class="${margin >= 0 ? 'up' : 'down'}">${sell ? (margin / sell * 100).toFixed(1) : 0}% of revenue</em></div>
+      </div>
+      <div class="net ${net < 0 ? 'neg' : ''}"><span>${net < 0 ? 'Cash gap' : 'Net cash in'} · 14 days</span><span class="num">${net < 0 ? '−' : '+'}${UI.money(Math.abs(net))}</span></div>`;
+
+    const by = {};
+    active().filter(s => s.dir === donutDir).forEach(s => { const p = DB.port(donutDir === 'IMPORT' ? s.pol : s.pod).name; by[p] = (by[p] || 0) + s.qty; });
+    $('kPorts').innerHTML = `<div class="hd"><h3>Shipments by Port</h3><button class="link" type="button" id="jobsCsv">Download Full Report</button></div>
+      <div class="seg" role="group" aria-label="Direction"><button type="button" data-dir="IMPORT" aria-pressed="${donutDir === 'IMPORT'}">Import</button><button type="button" data-dir="EXPORT" aria-pressed="${donutDir === 'EXPORT'}">Export</button></div>
+      ${UI.donut(Object.entries(by).sort((a, b) => b[1] - a[1]), 'No open ' + donutDir.toLowerCase() + ' jobs')}`;
+    $('kPorts').querySelectorAll('[data-dir]').forEach(b => b.onclick = () => { donutDir = b.dataset.dir; tops(); });
+    $('jobsCsv').onclick = () => {
+      const rows = [['Booking', 'Client', 'Direction', 'From', 'To', 'Container type', 'Qty', 'Mode', 'ETD', 'ETA', 'Status', 'Sell', 'Buy', 'Margin', 'Owner']]
+        .concat(D.shipments.map(s => [s.booking, company(s.clientId), s.dir, DB.port(s.pol).name, DB.port(s.pod).name, s.type, s.qty, s.mode, s.etd, s.eta, DB.status(s).label, s.sell, s.buy, s.sell - s.buy, (DB.staff(s.owner) || {}).name || '']));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(c => `"${String(c == null ? '' : c).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' }));
+      a.download = `royal-ocean-jobs-${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+
+    const appr = D.approvals.filter(a => a.status === 'Pending');
+    $('kAppr').innerHTML = `<div class="hd"><h3>Approvals Required</h3>${appr.length ? `<span class="badge pending">${appr.length} pending</span>` : ''}</div>
+      <div class="stack">${appr.map(a => `<div class="act">
+        <div class="r1"><span>${E(a.title.split(' — ')[0])}</span><span class="badge pending">Pending</span></div>
+        <p class="lane">${E(a.title.split(' — ')[1] || '')}</p><p class="task muted" style="font-size:12px">${E(a.detail)}</p>
+        ${isAdmin ? `<div class="btns" style="margin-top:10px"><button class="b gb sm" type="button" data-appr="${a.id}" data-v="Approved">${I('check')} Approve</button><button class="b sm danger" type="button" data-appr="${a.id}" data-v="Rejected">Reject</button></div>` : '<p class="muted" style="font-size:11px;margin-top:8px">Only the admin can approve.</p>'}
+      </div>`).join('') || '<div class="empty">Nothing to approve. 🎉</div>'}</div>`;
+
+    if (!$('kSearch').dataset.ready) {
+      $('kSearch').innerHTML = `<div class="hd"><h3>Search Jobs</h3><button class="link" type="button" id="newJobTop">${I('plus')} New job</button></div>
+        <label class="search">${I('search')}<span class="sr">Search jobs</span><input id="tq" type="search" placeholder="Booking, client, B/L or container"></label>
+        <div class="stack res" id="tres"></div>`;
+      $('kSearch').dataset.ready = 1;
+      $('tq').oninput = e => { topQ = e.target.value; searchRes(); };
+      $('newJobTop').onclick = () => jobForm(null);
+    }
+    searchRes();
+    const n = appr.length + D.requests.filter(r => r.status === 'Requested').length;
+    $('bellBtn').innerHTML = I('bell') + (n ? '<i class="dot"></i>' : '');
+    $('bellPop').innerHTML = appr.map(a => `<div class="n"><b>${E(a.title)}</b><small>Waiting for approval</small></div>`)
+      .concat(D.requests.filter(r => r.status === 'Requested').map(r => `<div class="n"><b>${E(company(r.clientId))}</b> asked for a booking<small>${E(DB.port(r.pol).name)} → ${E(DB.port(r.pod).name)} · ${E(r.type)} × ${r.qty}</small></div>`))
+      .concat(D.activity.slice(0, 3).map(a => `<div class="n">${E(a.t)}<small>${E(a.d)} · ${UI.ago(a.at)}</small></div>`)).join('') || '<div class="n">No new notifications</div>';
+  }
+  function searchRes() {
+    const q = topQ.trim().toLowerCase();
+    const hits = D.shipments.filter(s => !q || [s.booking, company(s.clientId), s.container, s.vessel, s.pol, s.pod, DB.port(s.pol).name, DB.port(s.pod).name].join(' ').toLowerCase().includes(q))
+      .sort((a, b) => (a.stage >= 6) - (b.stage >= 6) || attention(b) - attention(a) || a.eta.localeCompare(b.eta)).slice(0, 20);
+    $('tres').innerHTML = hits.map(s => `<button class="act" type="button" data-open="${s.id}">
+      <div class="r1"><span>Booking # ${E(s.booking)} • <em>${s.dir}</em></span><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></div>
+      <p class="cap">${E(company(s.clientId))} • ${UI.date(s.eta)}</p><div class="big">${E(s.pol.slice(2))} → ${E(s.pod.slice(2))}</div></button>`).join('') || `<div class="empty">No job matches “${E(q)}”.</div>`;
   }
 
   /* ---------- overview ---------- */
@@ -50,13 +116,7 @@
     const att = active().filter(attention);
     const appr = D.approvals.filter(a => a.status === 'Pending');
     const newReq = D.requests.filter(r => r.status === 'Requested');
-    view.innerHTML = `
-      <div class="grid4">
-        <div class="card kpi"><small>Open jobs</small><b class="num">${active().length}</b><em class="${att.length ? 'warn' : 'up'}">${att.length} need attention</em></div>
-        <div class="card kpi"><small>Client receivables</small><b class="num">${UI.money(recv)}</b><em class="${od ? 'down' : 'up'}">${od ? UI.money(od) + ' overdue' : 'Nothing overdue'}</em></div>
-        <div class="card kpi"><small>Agent payables · next 14 days</small><b class="num">${UI.money(payTotal)}</b><em class="warn">${pay14.length} payment(s)</em></div>
-        <div class="card kpi"><small>Gross margin · open jobs</small><b class="num">${UI.money(margin)}</b><em class="${margin >= 0 ? 'up' : 'down'}">${sell ? (margin / sell * 100).toFixed(1) : 0}% of revenue</em></div>
-      </div>
+    view.innerHTML = `<div class="sec"><h2>Overview</h2><a class="b gb" href="#jobs">${I('shipbox')} All jobs</a></div>
       <div class="cols">
         <article class="card"><div class="hd"><h3>Jobs needing attention</h3><a class="link" href="#jobs">All jobs →</a></div>
           <div class="tbl-wrap"><table><thead><tr><th>Job</th><th>Client</th><th>Route</th><th>Owner</th><th>Issue</th><th>Status</th></tr></thead><tbody>
@@ -70,10 +130,7 @@
           ${D.invoices.filter(overdue).map(v => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0"><div style="flex:1"><b style="font-weight:500">${E(company(v.clientId))}</b><small style="display:block;color:var(--red)">${E(v.id)} · overdue ${-UI.days(v.due)} days</small></div><b class="num">${UI.money(bal(v))}</b><button class="b" type="button" data-remind="${E(v.id)}">Remind</button></div>`).join('') || '<p class="muted">None 👍</p>'}
         </article>
       </div>
-      <div class="cols3">
-        <article class="card"><div class="hd"><h3>Waiting for approval</h3><span class="badge ${appr.length ? 'due' : 'done'}">${appr.length}</span></div>
-          ${appr.map(a => `<div class="ap"><b>${E(a.title)}</b><small>${E(a.detail)}</small>${isAdmin ? `<div class="btns"><button class="b" type="button" data-appr="${a.id}" data-v="Approved" style="color:var(--green)">Approve</button><button class="b danger" type="button" data-appr="${a.id}" data-v="Rejected">Reject</button></div>` : '<small>Only Mujtaba (admin) can approve.</small>'}</div>`).join('') || '<p class="muted">Nothing to approve.</p>'}
-        </article>
+      <div class="cols cols2">
         <article class="card"><div class="hd"><h3>New booking requests</h3><a class="link" href="#requests">All requests →</a></div>
           ${newReq.map(r => `<div class="ap"><b>${E(company(r.clientId))}</b><small>${E(DB.port(r.pol).name)} → ${E(DB.port(r.pod).name)} · ${E(r.type)} × ${r.qty} · ready ${UI.short(r.ready)}</small><div class="btns"><a class="b" href="#requests">Open</a></div></div>`).join('') || '<p class="muted">No new requests.</p>'}
         </article>
@@ -91,7 +148,7 @@
       && (!jobQ || [s.booking, company(s.clientId), s.container, s.pol, s.pod].join(' ').toLowerCase().includes(jobQ.toLowerCase())))
       .sort((a, b) => a.eta.localeCompare(b.eta));
     view.innerHTML = `<article class="card">
-      <div class="hd"><h3>Jobs &amp; shipments</h3><button class="b or" type="button" id="newJob">${I('plus')} New job</button></div>
+      <div class="hd"><h3>Jobs &amp; shipments</h3><button class="b gb" type="button" id="newJob">${I('plus')} New job</button></div>
       <div class="filters">
         <label class="search">${I('search')}<span class="sr">Search jobs</span><input id="jq" type="search" placeholder="Booking, client, container…" value="${E(jobQ)}"></label>
         <div class="pills">${[['open', 'Open'], ['attention', 'Needs attention'], ['done', 'Delivered'], ['all', 'All']].map(([k, l]) => `<button type="button" data-jf="${k}" aria-pressed="${jobFilter === k}">${l}</button>`).join('')}</div>
@@ -185,7 +242,7 @@
         <div class="card kpi"><small>Signed in this week</small><b>${D.users.filter(u => u.lastLogin && UI.days(u.lastLogin) >= -7).length}</b></div>
         <div class="card kpi"><small>Invites not yet used</small><b>${D.users.filter(u => u.status === 'Invited').length}</b></div>
       </div>
-      <article class="card" style="margin-top:12px"><div class="hd"><h3>Client logins</h3><div class="btns"><button class="b" type="button" id="newCo">${I('plus')} New client company</button><button class="b or" type="button" id="newUser">${I('plus')} Create client login</button></div></div>
+      <article class="card" style="margin-top:12px"><div class="hd"><h3>Client logins</h3><div class="btns"><button class="b gb" type="button" id="newCo">${I('plus')} New client company</button><button class="b gb" type="button" id="newUser">${I('plus')} Create client login</button></div></div>
         <div class="filters"><div class="pills">${[['all', 'All users'], ['active', 'Active'], ['invited', 'Invite pending'], ['suspended', 'Suspended']].map(([k, l]) => `<button type="button" data-uf="${k}" aria-pressed="${userFilter === k}">${l}</button>`).join('')}</div></div>
         <div class="tbl-wrap"><table><thead><tr><th>Company</th><th>User</th><th>Access</th><th>Account manager</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody>
         ${users.map(u => { const c = DB.client(u.clientId) || {}; return `<tr><td><b>${E(c.company)}</b><small>ID ${E(c.id)}</small></td><td>${E(u.name)}<small>${E(u.email)}</small></td><td>${ACCESS[u.access]}</td><td>${ava(c.manager)}</td><td>${u.lastLogin ? UI.short(u.lastLogin) : 'Never'}</td><td><span class="badge ${u.status.toLowerCase()}">${u.status === 'Invited' ? 'Invite pending' : E(u.status)}</span></td><td class="right"><button class="b" type="button" data-user="${u.id}">Manage</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="empty">No users here.</td></tr>'}
@@ -267,12 +324,12 @@
   /* ---------- finance ---------- */
   function finance() {
     const inv = D.invoices.slice().sort((a, b) => a.due.localeCompare(b.due));
-    view.innerHTML = `<article class="card"><div class="hd"><h3>Client receivables</h3><button class="b or" type="button" id="newInv">${I('plus')} New invoice</button></div>
+    view.innerHTML = `<article class="card"><div class="hd"><h3>Client receivables</h3><button class="b gb" type="button" id="newInv">${I('plus')} New invoice</button></div>
       <div class="tbl-wrap"><table><thead><tr><th>Invoice</th><th>Client</th><th>Booking</th><th class="right">Amount</th><th class="right">Received</th><th class="right">Balance</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
       ${inv.map(v => { const s = DB.shipment(v.shipmentId), b = bal(v), st = b <= 0 ? ['paid', 'Paid'] : overdue(v) ? ['overdue', `Overdue ${-UI.days(v.due)}d`] : v.paid ? ['due', 'Advance paid'] : ['due', 'Unpaid'];
         return `<tr><td><b>${E(v.id)}</b></td><td>${E(company(v.clientId))}</td><td>#${E(s ? s.booking : '')}</td><td class="right num">${UI.money(v.amount)}</td><td class="right num">${UI.money(v.paid)}</td><td class="right num"><b>${UI.money(b)}</b></td><td>${UI.short(v.due)}</td><td><span class="badge ${st[0]}">${st[1]}</span></td><td class="right" style="white-space:nowrap">${b > 0 ? `<button class="b" type="button" data-remind="${E(v.id)}">Remind</button> <button class="b or" type="button" data-recv="${E(v.id)}">Record payment</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div></article>
-      <article class="card" style="margin-top:12px"><div class="hd"><h3>Agent &amp; carrier payables</h3><button class="b" type="button" id="newAp">${I('plus')} New payable</button></div>
+      <article class="card" style="margin-top:12px"><div class="hd"><h3>Agent &amp; carrier payables</h3><button class="b gb" type="button" id="newAp">${I('plus')} New payable</button></div>
       <div class="tbl-wrap"><table><thead><tr><th>Ref</th><th>Agent</th><th>Booking</th><th class="right">Amount</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
       ${D.payables.slice().sort((a, b) => a.due.localeCompare(b.due)).map(p => { const s = DB.shipment(p.shipmentId); return `<tr><td><b>${E(p.id)}</b></td><td>${E(p.agent)}</td><td>#${E(s ? s.booking : '')}</td><td class="right num">${UI.money(p.amount)}</td><td>${UI.short(p.due)}</td><td><span class="badge ${p.status === 'Paid' ? 'paid' : p.status === 'Awaiting approval' ? 'requested' : 'sent'}">${E(p.status)}</span></td><td class="right">${p.status !== 'Paid' && isAdmin ? `<button class="b" type="button" data-paid="${E(p.id)}">Mark paid</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div></article>`;
@@ -315,11 +372,11 @@
 
   /* ---------- team ---------- */
   function team() {
-    view.innerHTML = `<article class="card"><div class="hd"><h3>Team &amp; roles</h3>${isAdmin ? `<button class="b or" type="button" id="newStaff">${I('plus')} Add team member</button>` : ''}</div>
+    view.innerHTML = `<article class="card"><div class="hd"><h3>Team &amp; roles</h3>${isAdmin ? `<button class="b gb" type="button" id="newStaff">${I('plus')} Add team member</button>` : ''}</div>
       <div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th class="right">Open jobs</th><th>Clients managed</th></tr></thead><tbody>
       ${D.staff.map(s => `<tr><td>${ava(s.id)}<small style="margin-left:30px">${E(s.title)}</small></td><td>${E(s.email)}</td><td><span class="badge ${s.role === 'admin' ? 'quoted' : 'done'}">${s.role === 'admin' ? 'Admin' : 'Staff'}</span></td><td class="right">${active().filter(x => x.owner === s.id).length}</td><td>${D.clients.filter(c => c.manager === s.id).map(c => E(c.company)).join(', ') || '—'}</td></tr>`).join('')}
       </tbody></table></div>
-      <div class="cols" style="grid-template-columns:1fr 1fr"><div class="note"><b>Staff</b> can manage jobs, documents, booking requests and create client logins.</div><div class="note warn"><b>Admin</b> can also approve quotes and payments, record agent payments, and suspend or delete client logins.</div></div></article>`;
+      <div class="cols cols2"><div class="note"><b>Staff</b> can manage jobs, documents, booking requests and create client logins.</div><div class="note warn"><b>Admin</b> can also approve quotes and payments, record agent payments, and suspend or delete client logins.</div></div></article>`;
     if (isAdmin) $('newStaff').onclick = () => {
       open(`<form id="sf"><h2>Add team member</h2>
         <div class="row2"><div class="f"><label for="s-name">Name</label><input id="s-name" required></div><div class="f"><label for="s-email">Work email</label><input id="s-email" type="email" required placeholder="name@royalosl.com"></div></div>
@@ -345,6 +402,7 @@ Temporary password: ${E(r.tempPassword)}</div></div>`);
     const k = (location.hash || '#overview').slice(1);
     const fn = { overview, jobs, requests, clients, finance, team }[k] || overview;
     nav(fn === overview ? 'overview' : k);
+    tops();
     fn();
   }
   window.addEventListener('hashchange', route);
@@ -354,6 +412,7 @@ Temporary password: ${E(r.tempPassword)}</div></div>`);
     if (row && !e.target.closest('button,a')) return jobForm(row.dataset.job);
     const t = e.target.closest('button'); if (!t) return;
     const d = t.dataset;
+    if (d.open) return jobForm(d.open);
     if (d.appr) { const a = D.approvals.find(x => x.id === d.appr); a.status = d.v; if (d.v === 'Approved' && a.title.startsWith('Agent payment')) { const p = D.payables.find(x => x.id === a.ref && x.status === 'Awaiting approval') || D.payables.find(x => x.status === 'Awaiting approval'); if (p) p.status = 'Scheduled'; } DB.log(`${d.v}: ${a.title}`, `by ${me.name}`, d.v === 'Approved' ? 'green' : 'red'); UI.toast(d.v + '.'); route(); }
     else if (d.remind) { const v = D.invoices.find(x => x.id === d.remind); DB.log(`Payment reminder sent`, `${company(v.clientId)} · ${v.id}`, 'orange'); UI.toast(`Reminder sent to ${company(v.clientId)}.`); }
     else if (d.rq) { const r = D.requests.find(x => x.id === d.rq); r.status = d.v; UI.toast(`Request ${d.v.toLowerCase()}.`); route(); }
