@@ -12,7 +12,7 @@
   };
   const $ = id => document.getElementById(id);
   const dlg = $('dlg'), body = $('dlgBody');
-  const IMG = '../assets/svc-container.webp';
+  const IMG = 'img/container.jpg', SHIP = 'img/ship.jpg';
   let dirFilter = 'ALL', pastFilter = 'ALL', donutDir = 'IMPORT';
 
   document.querySelectorAll('[data-ic]').forEach(b => b.innerHTML = I(b.dataset.ic));
@@ -50,6 +50,7 @@
   popToggle($('bellBtn'), $('bellPop')); popToggle($('meBtn'), $('mePop'));
   document.addEventListener('click', e => { if (!e.target.closest('.pop')) document.querySelectorAll('.pop.open').forEach(p => p.classList.remove('open')); });
   $('helpBtn').onclick = contact;
+  $('gearBtn').onclick = e => { e.stopPropagation(); $('meBtn').click(); };
 
   /* ---------- top cards ---------- */
   function cardOngoing() {
@@ -57,13 +58,14 @@
     if (!s) { el.innerHTML = `<div class="hd"><h3>Ongoing Shipment</h3></div><div class="empty">No shipments in progress.</div>`; return; }
     const a = DB.port(s.pol), b = DB.port(s.pod);
     el.innerHTML = `<div class="hd"><h3><span class="live"></span>Ongoing Shipment</h3><button class="link" data-go="${s.id}">Manage</button></div>
-      <div class="tags"><span class="tag">${E(s.mode)}</span><span class="tag"><span>Booking #</span> ${E(s.booking)}</span><span class="tag">${E(s.type.replace(' High Cube', ' HC'))} x${s.qty}</span></div>
-      <div class="hero-img"><img src="${IMG}" alt=""></div>
-      <div class="leg"><span class="cap">Port of loading • ${UI.date(s.etd)}</span><span class="port">${I('ship')} ${E(a.name)} • ${E(a.country)}</span></div>
-      <div class="leg"><span class="cap">Port of arrival • ${UI.date(s.eta)} (ETA)</span><span class="port">${I('anchor')} ${E(b.name)} • ${E(b.country)}</span></div>`;
+      <div class="tags"><span class="tag">${E(s.mode)}</span><span class="tag">Booking # ${E(s.booking)}</span><span class="tag">${E(s.type.replace(' High Cube', ' HC'))} x${s.qty}</span></div>
+      <div class="hero-img"><img src="${SHIP}" alt=""></div>
+      <div class="leg"><span class="cap">Port of loading • ${UI.date(s.etd)}</span><span class="port"><span class="pi box">${I('shipbox')}</span>${E(a.name)} • ${E(a.country)}</span></div>
+      <div class="leg"><span class="cap">Port of arrival • ${UI.date(s.eta)} (ETA)</span><span class="port"><span class="pi">${I('anchor')}</span>${E(b.name)} • ${E(b.country)}</span></div>`;
   }
 
-  const PAL = ['#4d6dd6', '#8a8a8a', '#bdbdbd', '#737373', '#d9d9d9', '#a3a3a3', '#5e5e5e'];
+  const PAL = ['url(#dg)', '#7a7a7a', '#a9a9a9', '#bcbcbc', '#cfcfcf', '#e0e0e0', '#949494'];
+  const LEG = ['#7f9fe0', '#9a9a9a', '#b5b5b5', '#c4c4c4', '#d4d4d4', '#e2e2e2', '#a5a5a5'];
   function cardPorts() {
     const list = mine().filter(s => s.dir === donutDir);
     const by = {};
@@ -71,28 +73,29 @@
     const rows = Object.entries(by).sort((a, b) => b[1] - a[1]);
     const total = rows.reduce((n, r) => n + r[1], 0);
     const C = 2 * Math.PI * 42; let off = 0;
-    const arcs = rows.map(([, v], i) => { const len = total ? v / total * C : 0; const g = 1.2; const a = `<circle cx="50" cy="50" r="42" fill="none" stroke="${PAL[i % PAL.length]}" stroke-width="13" stroke-dasharray="${Math.max(len - g, 0)} ${C}" stroke-dashoffset="${-off}"/>`; off += len; return a; }).join('');
-    $('ports').innerHTML = `<div class="hd"><h3>Containers by Port</h3><button class="link" id="csv">Download Full Report</button></div>
+    const arcs = rows.map(([, v], i) => { const len = total ? v / total * C : 0; const g = rows.length > 1 ? 1.4 : 0; const a = `<circle cx="50" cy="50" r="42" fill="none" stroke="${PAL[i % PAL.length]}" stroke-width="17" stroke-dasharray="${Math.max(len - g, 0)} ${C}" stroke-dashoffset="${-off}"/>`; off += len; return a; }).join('');
+    $('ports').innerHTML = `<div class="hd"><h3>Shipments by Port</h3><button class="link" id="csv">Download Full Report</button></div>
       <div class="seg" role="group" aria-label="Direction"><button type="button" data-dir="IMPORT" aria-pressed="${donutDir === 'IMPORT'}">Import</button><button type="button" data-dir="EXPORT" aria-pressed="${donutDir === 'EXPORT'}">Export</button></div>
-      <div class="donut" role="img" aria-label="${rows.map(r => `${r[0]} ${r[1]}`).join(', ') || 'No data'}"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#f0f0f2" stroke-width="13"/>${arcs}</svg><div class="c"><small>Total</small><b class="num">${total}</b></div></div>
-      <div class="legend">${rows.map(([p, v], i) => `<span style="color:${PAL[i % PAL.length]}"><i></i><span style="color:var(--ink)">${E(p)} &nbsp;<span class="muted">${Math.round(v / total * 100)}%</span></span></span>`).join('') || '<span class="muted">No ' + donutDir.toLowerCase() + ' shipments yet</span>'}</div>`;
+      <div class="donut" role="img" aria-label="${rows.map(r => `${r[0]} ${r[1]}`).join(', ') || 'No data'}"><svg viewBox="0 0 100 100"><defs><linearGradient id="dg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#5aa5e6"/><stop offset=".55" stop-color="#b9bde8"/><stop offset="1" stop-color="#f0c3ad"/></linearGradient></defs><circle cx="50" cy="50" r="42" fill="none" stroke="#ececef" stroke-width="17"/>${arcs}</svg><div class="c"><small>Total</small><b class="num">${total}</b></div></div>
+      <div class="legend">${rows.map(([p, v], i) => `<span style="color:${LEG[i % LEG.length]}"><i${i ? '' : ' class="g"'}></i><span style="color:var(--ink)">${E(p)} &nbsp;<span class="muted">${Math.round(v / total * 100)}%</span></span></span>`).join('') || '<span class="muted">No ' + donutDir.toLowerCase() + ' shipments yet</span>'}</div>`;
     $('ports').querySelectorAll('[data-dir]').forEach(b => b.onclick = () => { donutDir = b.dataset.dir; cardPorts(); });
     $('csv').onclick = downloadCsv;
   }
 
   function cardActions() {
     const items = pendingItems();
-    $('actions').innerHTML = `<div class="hd"><h3>Shipment Actions Required</h3><span class="muted" style="font-size:11px">${items.length} open</span></div>
+    $('actions').innerHTML = `<div class="hd"><h3>Shipment Actions Required</h3>${items.length ? `<button class="link see" type="button" id="seeAll">See All ${I('chev')}</button>` : ''}</div>
       <div class="stack">${items.map(({ s, t }, i) => `<button class="act" type="button" data-up="${s.id}" data-doc="${E(t)}">
         <div class="r1"><span>Booking # ${E(s.booking)} • <em>${s.dir}</em></span><span class="badge pending">Pending</span></div>
-        <p>${code3(s.pol)} to ${code3(s.pod)}</p><p class="muted">${E(t)}</p></button>`).join('') || '<div class="empty">You’re all caught up. 🎉</div>'}</div>`;
+        <p class="lane">${code3(s.pol)} to ${code3(s.pod)}</p><p class="task">${E(t)}</p></button>`).join('') || '<div class="empty">You’re all caught up. 🎉</div>'}</div>`;
+    if ($('seeAll')) $('seeAll').onclick = () => open(`<div class="in"><h2>Actions required (${items.length})</h2><div class="stack" style="max-height:none">${items.map(({ s, t }) => `<button class="act" type="button" data-up="${s.id}" data-doc="${E(t)}"><div class="r1"><span>Booking # ${E(s.booking)} • <em>${s.dir}</em></span><span class="badge pending">Pending</span></div><p class="lane">${code3(s.pol)} to ${code3(s.pod)}</p><p class="task">${E(t)}</p></button>`).join('')}</div></div>`);
   }
 
   function cardSearch(q) {
     const el = $('searchCard');
     if (!el.dataset.ready) {
       el.innerHTML = `<div class="hd"><h3>Search Shipments</h3></div>
-        <label class="search">${I('search')}<span class="sr">Search shipments</span><input id="q" type="search" placeholder="Booking, B/L or container no."></label>
+        <label class="search">${I('search')}<span class="sr">Search shipments</span><input id="q" type="search" placeholder="B/L Number, booking or container"></label>
         <div class="stack res" id="qres"></div>`;
       el.dataset.ready = 1;
       $('q').oninput = e => cardSearch(e.target.value);
@@ -100,15 +103,15 @@
     q = (q || '').trim().toLowerCase();
     const hits = mine().filter(s => !q || [s.booking, s.container, s.vessel, DB.port(s.pol).name, DB.port(s.pod).name, s.pod, s.pol].join(' ').toLowerCase().includes(q));
     $('qres').innerHTML = hits.map(s => `<button class="act" type="button" data-track="${s.id}">
-      <div class="r1"><span>Booking # ${E(s.booking)} • <em>${s.dir}</em></span><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></div>
-      <p class="cap" style="margin-top:8px">Port of discharge • ${UI.date(s.eta)}</p><div class="big">${code3(s.pod)}</div></button>`).join('') || '<div class="empty">No shipment matches “' + E(q) + '”.</div>';
+      <div class="r1"><span>Booking # ${E(s.booking)} • <em>${s.dir}</em></span></div>
+      <p class="cap">Port of discharge • ${UI.date(s.eta)}</p><div class="big">${code3(s.pod)}</div></button>`).join('') || '<div class="empty">No shipment matches “' + E(q) + '”.</div>';
   }
 
   /* ---------- tabs ---------- */
-  const tabs = [['t-ship', 'p-ship', 'Shipments', 'box'], ['t-rebook', 'p-rebook', 'Re-booking', 're'], ['t-fin', 'p-fin', 'Finance', 'wallet']];
+  const tabs = [['t-ship', 'p-ship', 'Shipments', 'shipbox'], ['t-rebook', 'p-rebook', 'Re-booking', 're'], ['t-fin', 'p-fin', 'Finance', 'wallet']];
   function tabLabels() {
     const counts = { 't-ship': ongoing().length + ' active', 't-rebook': D.requests.filter(r => r.clientId === me.clientId && r.status !== 'Booked').length + ' open', 't-fin': D.invoices.filter(v => v.clientId === me.clientId && v.amount > v.paid).length + ' unpaid' };
-    tabs.forEach(([t, , l, ic]) => { $(t).innerHTML = `${I(ic)} ${l}<span class="count">${counts[t]}</span>`; });
+    tabs.forEach(([t, , l, ic]) => { $(t).innerHTML = `${I(ic)} ${l}<span class="sr">, ${counts[t]}</span>`; });
     if (!can.finance) $('t-fin').hidden = true;
     if (!can.track) { $('t-ship').hidden = true; $('t-rebook').hidden = true; select('t-fin'); }
   }
@@ -122,7 +125,7 @@
 
   const docChips = s => `<div class="docs">${DB.DOCS.filter(d => (s.docs || []).includes(d)).map(d => `<button class="doc" type="button" data-dl="${E(d)}" data-b="${s.booking}">${E(d)} ${I('dl')}</button>`).join('')}
     ${(s.pending || []).map(t => `<button class="doc missing" type="button" data-up="${s.id}" data-doc="${E(t)}">${E(t.replace(/^(Submit|Upload)\s/, ''))} needed ${I('up')}</button>`).join('')}</div>`;
-  const meta = s => `<span class="tag"><span>Container Type:</span> ${E(s.type)}</span><span class="tag"><span>QTY:</span> ${s.qty}</span><span class="tag"><span>Mode:</span> ${E(s.mode)}</span>`;
+  const meta = s => `<span class="mchip"><span>Container Type:</span> ${E(s.type)}<span>QTY:</span> ${s.qty}<span>Mode</span> ${E(s.mode)}</span>`;
 
   function panelShipments() {
     const on = ongoing().filter(s => dirFilter === 'ALL' || s.dir === dirFilter);
@@ -132,23 +135,23 @@
       <div class="list">${on.map(s => {
         const a = DB.port(s.pol), b = DB.port(s.pod), st = DB.status(s), pct = Math.round(s.stage / 6 * 100);
         return `<article class="bk" id="bk-${s.id}">
-          <div><div class="head">Booking # ${E(s.booking)} • <em>${s.dir}</em></div>
-            <div class="route"><div class="rail">${I('ship')}<i></i>${I('anchor')}</div><div>
+          <div class="top-row"><div class="head">Booking # ${E(s.booking)} • <em>${s.dir}</em> <span class="badge ${st.key}" title="${E(DB.STAGES[s.stage])} · ${pct}%">${st.label}</span></div>
+            <div class="meta">${meta(s)}<button class="b gb" type="button" data-track="${s.id}">${I('route')} See Live Tracking</button></div></div>
+          <div class="body">
+            <div class="route"><div class="rail"><span class="pi box">${I('shipbox')}</span><i></i><span class="pi">${I('anchor')}</span></div><div>
               <div class="cap">Port of loading • ${UI.date(s.etd)}</div><div class="pt">${E(a.name)} • ${E(a.country)}</div>
               <div class="cap">Port of arrival • ${UI.date(s.eta)}</div><div class="pt">${E(b.name)} • ${E(b.country)}</div></div></div>
-            <div class="progress"><span class="badge ${st.key}">${st.label}</span><span class="bar"><i style="width:${pct}%"></i></span>${E(DB.STAGES[s.stage])}</div>
           </div>
-          <div class="meta">${meta(s)}<button class="b blue" type="button" data-track="${s.id}">${I('route')} See Live Tracking</button></div>
           <div class="img"><img src="${IMG}" alt="" loading="lazy"></div>
-          <div class="foot">${docChips(s)}<div class="btns"><button class="b out" type="button" data-up="${s.id}">${I('up')} Upload Documents</button>${can.book ? `<button class="b out" type="button" data-rebook="${s.id}">${I('re')} Rebook Shipment</button>` : ''}</div></div>
+          <div class="foot">${docChips(s)}<div class="btns"><button class="b gb" type="button" data-up="${s.id}">${I('up')} Upload Documents</button>${can.book ? `<button class="b gb" type="button" data-rebook="${s.id}">${I('re')} Rebook Shipment</button>` : ''}</div></div>
         </article>`;
       }).join('') || '<div class="empty">No ongoing shipments.</div>'}</div>
       <div class="sec"><h2>Past Shipment</h2>${sortSel('sortPast', pastFilter)}</div>
       <div class="list">${pa.map(s => `<article class="bk past">
-          <div><div class="head">Booking # ${E(s.booking)} • <em>${s.dir}</em></div>
+          <div class="top-row"><div class="head">Booking # ${E(s.booking)} • <em>${s.dir}</em></div><div class="meta">${meta(s)}</div></div>
+          <div class="body">
             <div class="big"><div><span class="cap">Port of loading • ${UI.date(s.etd)}</span><b>${code3(s.pol)}</b></div><span class="arrow">→</span><div><span class="cap">Port of arrival • ${UI.date(s.eta)}</span><b>${code3(s.pod)}</b></div></div></div>
-          <div class="meta" style="align-self:start">${meta(s)}</div>
-          <div class="foot">${docChips(s)}${can.book ? `<div class="btns"><button class="b lg" type="button" data-rebook="${s.id}" data-edit="1">${I('edit')} Edit &amp; Rebook Shipment</button><button class="b lg blue" type="button" data-rebook="${s.id}">${I('re')} Rebook Shipment</button></div>` : ''}</div>
+          <div class="foot">${docChips(s)}${can.book ? `<div class="btns"><button class="b lg gb" type="button" data-rebook="${s.id}" data-edit="1">${I('edit')} Edit &amp; Rebook Shipment</button><button class="b lg gb" type="button" data-rebook="${s.id}">${I('re')} Rebook Shipment</button></div>` : ''}</div>
         </article>`).join('') || '<div class="empty">No past shipments.</div>'}</div>`;
     $('sortOn').onchange = e => { dirFilter = e.target.value; panelShipments(); };
     $('sortPast').onchange = e => { pastFilter = e.target.value; panelShipments(); };
