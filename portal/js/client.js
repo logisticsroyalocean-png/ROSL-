@@ -57,7 +57,7 @@
     const s = ongoing()[0], el = $('ongoing');
     if (!s) { el.innerHTML = `<div class="hd"><h3>Ongoing Shipment</h3></div><div class="empty">No shipments in progress.</div>`; return; }
     const a = DB.port(s.pol), b = DB.port(s.pod);
-    el.innerHTML = `<div class="hd"><h3><span class="live"></span>Ongoing Shipment</h3><button class="link" data-go="${s.id}">Manage</button></div>
+    el.innerHTML = `<div class="hd"><h3><span class="live"></span>Ongoing Shipment</h3><button class="link" data-go="${E(s.id)}">Manage</button></div>
       <div class="tags"><span class="tag">${E(s.mode)}</span><span class="tag">Booking # ${E(s.booking)}</span><span class="tag">${E(s.type.replace(' High Cube', ' HC'))} x${s.qty}</span></div>
       <div class="hero-img"><img src="${SHIP}" alt=""></div>
       <div class="leg"><span class="cap">Port of loading • ${UI.date(s.etd)}</span><span class="port"><span class="pi box">${I('shipbox')}</span>${E(a.name)} • ${E(a.country)}</span></div>
@@ -79,10 +79,10 @@
   function cardActions() {
     const items = pendingItems();
     $('actions').innerHTML = `<div class="hd"><h3>Shipment Actions Required</h3>${items.length ? `<button class="link see" type="button" id="seeAll">See All ${I('chev')}</button>` : ''}</div>
-      <div class="stack">${items.map(({ s, t }, i) => `<button class="act" type="button" data-up="${s.id}" data-doc="${E(t)}">
+      <div class="stack">${items.map(({ s, t }, i) => `<button class="act" type="button" data-up="${E(s.id)}" data-doc="${E(t)}">
         <div class="r1"><span>Booking # ${E(s.booking)} • <em>${s.dir}</em></span><span class="badge pending">Pending</span></div>
-        <p class="lane">${code3(s.pol)} to ${code3(s.pod)}</p><p class="task">${E(t)}</p></button>`).join('') || '<div class="empty">You’re all caught up. 🎉</div>'}</div>`;
-    if ($('seeAll')) $('seeAll').onclick = () => open(`<div class="in"><h2>Actions required (${items.length})</h2><div class="stack" style="max-height:none">${items.map(({ s, t }) => `<button class="act" type="button" data-up="${s.id}" data-doc="${E(t)}"><div class="r1"><span>Booking # ${E(s.booking)} • <em>${s.dir}</em></span><span class="badge pending">Pending</span></div><p class="lane">${code3(s.pol)} to ${code3(s.pod)}</p><p class="task">${E(t)}</p></button>`).join('')}</div></div>`);
+        <p class="lane">${E(code3(s.pol))} to ${E(code3(s.pod))}</p><p class="task">${E(t)}</p></button>`).join('') || '<div class="empty">You’re all caught up. 🎉</div>'}</div>`;
+    if ($('seeAll')) $('seeAll').onclick = () => open(`<div class="in"><h2>Actions required (${items.length})</h2><div class="stack" style="max-height:none">${items.map(({ s, t }) => `<button class="act" type="button" data-up="${E(s.id)}" data-doc="${E(t)}"><div class="r1"><span>Booking # ${E(s.booking)} • <em>${s.dir}</em></span><span class="badge pending">Pending</span></div><p class="lane">${E(code3(s.pol))} to ${E(code3(s.pod))}</p><p class="task">${E(t)}</p></button>`).join('')}</div></div>`);
   }
 
   function cardSearch(q) {
@@ -96,9 +96,9 @@
     }
     q = (q || '').trim().toLowerCase();
     const hits = mine().filter(s => !q || [s.booking, s.container, s.vessel, DB.port(s.pol).name, DB.port(s.pod).name, s.pod, s.pol].join(' ').toLowerCase().includes(q));
-    $('qres').innerHTML = hits.map(s => `<button class="act" type="button" data-track="${s.id}">
+    $('qres').innerHTML = hits.map(s => `<button class="act" type="button" data-track="${E(s.id)}">
       <div class="r1"><span>Booking # ${E(s.booking)} • <em>${s.dir}</em></span></div>
-      <p class="cap">Port of discharge • ${UI.date(s.eta)}</p><div class="big">${code3(s.pod)}</div></button>`).join('') || '<div class="empty">No shipment matches “' + E(q) + '”.</div>';
+      <p class="cap">Port of discharge • ${UI.date(s.eta)}</p><div class="big">${E(code3(s.pod))}</div></button>`).join('') || '<div class="empty">No shipment matches “' + E(q) + '”.</div>';
   }
 
   /* ---------- tabs ---------- */
@@ -117,8 +117,8 @@
     const n = vis[(i + (e.key === 'ArrowRight' ? 1 : vis.length - 1)) % vis.length]; n.focus(); n.click();
   });
 
-  const docChips = s => `<div class="docs">${DB.DOCS.filter(d => (s.docs || []).includes(d)).map(d => `<button class="doc" type="button" data-dl="${E(d)}" data-b="${s.booking}">${E(d)} ${I('dl')}</button>`).join('')}
-    ${(s.pending || []).map(t => `<button class="doc missing" type="button" data-up="${s.id}" data-doc="${E(t)}">${E(t.replace(/^(Submit|Upload)\s/, ''))} needed ${I('up')}</button>`).join('')}</div>`;
+  const docChips = s => `<div class="docs">${DB.DOCS.filter(d => (s.docs || []).includes(d)).map(d => `<button class="doc" type="button" data-dl="${E(d)}" data-b="${E(s.booking)}">${E(d)} ${I('dl')}</button>`).join('')}
+    ${(s.pending || []).map(t => `<button class="doc missing" type="button" data-up="${E(s.id)}" data-doc="${E(t)}">${E(t.replace(/^(Submit|Upload)\s/, ''))} needed ${I('up')}</button>`).join('')}</div>`;
   const meta = s => `<span class="mchip"><span>Container Type:</span> ${E(s.type)}<span>QTY:</span> ${s.qty}<span>Mode</span> ${E(s.mode)}</span>`;
 
   function panelShipments() {
@@ -130,22 +130,22 @@
         const a = DB.port(s.pol), b = DB.port(s.pod), st = DB.status(s), pct = Math.round(s.stage / 6 * 100);
         return `<article class="bk" id="bk-${s.id}">
           <div class="top-row"><div class="head">Booking # ${E(s.booking)} • <em>${s.dir}</em> <span class="badge ${st.key}" title="${E(DB.STAGES[s.stage])} · ${pct}%">${st.label}</span></div>
-            <div class="meta">${meta(s)}<button class="b gb" type="button" data-track="${s.id}">${I('route')} See Live Tracking</button></div></div>
+            <div class="meta">${meta(s)}<button class="b gb" type="button" data-track="${E(s.id)}">${I('route')} See Live Tracking</button></div></div>
           <div class="body">
             <div class="route"><div class="rail"><span class="pi box">${I('shipbox')}</span><i></i><span class="pi">${I('anchor')}</span></div><div>
               <div class="cap">Port of loading • ${UI.date(s.etd)}</div><div class="pt">${E(a.name)} • ${E(a.country)}</div>
               <div class="cap">Port of arrival • ${UI.date(s.eta)}</div><div class="pt">${E(b.name)} • ${E(b.country)}</div></div></div>
           </div>
           <div class="img"><img src="${IMG}" alt="" loading="lazy"></div>
-          <div class="foot">${docChips(s)}<div class="btns"><button class="b gb" type="button" data-up="${s.id}">${I('up')} Upload Documents</button>${can.book ? `<button class="b gb" type="button" data-rebook="${s.id}">${I('re')} Rebook Shipment</button>` : ''}</div></div>
+          <div class="foot">${docChips(s)}<div class="btns"><button class="b gb" type="button" data-up="${E(s.id)}">${I('up')} Upload Documents</button>${can.book ? `<button class="b gb" type="button" data-rebook="${E(s.id)}">${I('re')} Rebook Shipment</button>` : ''}</div></div>
         </article>`;
       }).join('') || '<div class="empty">No ongoing shipments.</div>'}</div>
       <div class="sec"><h2>Past Shipment</h2>${sortSel('sortPast', pastFilter)}</div>
       <div class="list">${pa.map(s => `<article class="bk past">
           <div class="top-row"><div class="head">Booking # ${E(s.booking)} • <em>${s.dir}</em></div><div class="meta">${meta(s)}</div></div>
           <div class="body">
-            <div class="big"><div><span class="cap">Port of loading • ${UI.date(s.etd)}</span><b>${code3(s.pol)}</b></div><span class="arrow">→</span><div><span class="cap">Port of arrival • ${UI.date(s.eta)}</span><b>${code3(s.pod)}</b></div></div></div>
-          <div class="foot">${docChips(s)}${can.book ? `<div class="btns"><button class="b lg gb" type="button" data-rebook="${s.id}" data-edit="1">${I('edit')} Edit &amp; Rebook Shipment</button><button class="b lg gb" type="button" data-rebook="${s.id}">${I('re')} Rebook Shipment</button></div>` : ''}</div>
+            <div class="big"><div><span class="cap">Port of loading • ${UI.date(s.etd)}</span><b>${E(code3(s.pol))}</b></div><span class="arrow">→</span><div><span class="cap">Port of arrival • ${UI.date(s.eta)}</span><b>${E(code3(s.pod))}</b></div></div></div>
+          <div class="foot">${docChips(s)}${can.book ? `<div class="btns"><button class="b lg gb" type="button" data-rebook="${E(s.id)}" data-edit="1">${I('edit')} Edit &amp; Rebook Shipment</button><button class="b lg gb" type="button" data-rebook="${E(s.id)}">${I('re')} Rebook Shipment</button></div>` : ''}</div>
         </article>`).join('') || '<div class="empty">No past shipments.</div>'}</div>`;
     $('sortOn').onchange = e => { dirFilter = e.target.value; panelShipments(); };
     $('sortPast').onchange = e => { pastFilter = e.target.value; panelShipments(); };
@@ -156,7 +156,7 @@
     $('p-rebook').innerHTML = `<div class="sec"><h2>Booking requests</h2>${can.book ? `<button class="b dark" type="button" data-rebook="new">${I('plus')} New booking request</button>` : ''}</div>
       <p class="muted" style="margin:-6px 0 14px">Send a request and your account manager replies with a rate and sailing options — usually within 2 working hours.</p>
       <div class="tbl-wrap"><table><thead><tr><th>Request</th><th>Route</th><th>Cargo</th><th>Cargo ready</th><th>Status</th></tr></thead><tbody>
-      ${reqs.map(r => `<tr><td><b>RQ-${E(r.id.replace(/\D/g, '').padStart(3, '0'))}</b><small>Sent ${UI.short(r.created)}</small></td><td>${E(DB.port(r.pol).name)} → ${E(DB.port(r.pod).name)}</td><td>${E(r.type)} × ${r.qty}<small>${E(r.mode)}</small></td><td>${UI.short(r.ready)}</td><td><span class="badge ${r.status.toLowerCase()}">${E(r.status)}</span>${r.status === 'Quoted' ? '<small>Check your email for the rate</small>' : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No booking requests yet.</td></tr>'}
+      ${reqs.map(r => `<tr><td><b>RQ-${E(r.id.replace(/\D/g, '').padStart(3, '0'))}</b><small>Sent ${UI.short(r.created)}</small></td><td>${E(DB.port(r.pol).name)} → ${E(DB.port(r.pod).name)}</td><td>${E(r.type)} × ${E(r.qty)}<small>${E(r.mode)}</small></td><td>${UI.short(r.ready)}</td><td><span class="badge ${r.status.toLowerCase()}">${E(r.status)}</span>${r.status === 'Quoted' ? '<small>Check your email for the rate</small>' : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No booking requests yet.</td></tr>'}
       </tbody></table></div>`;
   }
 

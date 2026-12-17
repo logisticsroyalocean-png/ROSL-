@@ -78,7 +78,7 @@
       <div class="stack">${appr.map(a => `<div class="act">
         <div class="r1"><span>${E(a.title.split(' — ')[0])}</span><span class="badge pending">Pending</span></div>
         <p class="lane">${E(a.title.split(' — ')[1] || '')}</p><p class="task muted" style="font-size:12px">${E(a.detail)}</p>
-        ${isAdmin ? `<div class="btns" style="margin-top:10px"><button class="b gb sm" type="button" data-appr="${a.id}" data-v="Approved">${I('check')} Approve</button><button class="b sm danger" type="button" data-appr="${a.id}" data-v="Rejected">Reject</button></div>` : '<p class="muted" style="font-size:11px;margin-top:8px">Only the admin can approve.</p>'}
+        ${isAdmin ? `<div class="btns" style="margin-top:10px"><button class="b gb sm" type="button" data-appr="${E(a.id)}" data-v="Approved">${I('check')} Approve</button><button class="b sm danger" type="button" data-appr="${E(a.id)}" data-v="Rejected">Reject</button></div>` : '<p class="muted" style="font-size:11px;margin-top:8px">Only the admin can approve.</p>'}
       </div>`).join('') || '<div class="empty">Nothing to approve. 🎉</div>'}</div>`;
 
     if (!$('kSearch').dataset.ready) {
@@ -93,14 +93,14 @@
     const n = appr.length + D.requests.filter(r => r.status === 'Requested').length;
     $('bellBtn').innerHTML = I('bell') + (n ? '<i class="dot"></i>' : '');
     $('bellPop').innerHTML = appr.map(a => `<div class="n"><b>${E(a.title)}</b><small>Waiting for approval</small></div>`)
-      .concat(D.requests.filter(r => r.status === 'Requested').map(r => `<div class="n"><b>${E(company(r.clientId))}</b> asked for a booking<small>${E(DB.port(r.pol).name)} → ${E(DB.port(r.pod).name)} · ${E(r.type)} × ${r.qty}</small></div>`))
+      .concat(D.requests.filter(r => r.status === 'Requested').map(r => `<div class="n"><b>${E(company(r.clientId))}</b> asked for a booking<small>${E(DB.port(r.pol).name)} → ${E(DB.port(r.pod).name)} · ${E(r.type)} × ${E(r.qty)}</small></div>`))
       .concat(D.activity.slice(0, 3).map(a => `<div class="n">${E(a.t)}<small>${E(a.d)} · ${UI.ago(a.at)}</small></div>`)).join('') || '<div class="n">No new notifications</div>';
   }
   function searchRes() {
     const q = topQ.trim().toLowerCase();
     const hits = D.shipments.filter(s => !q || [s.booking, company(s.clientId), s.container, s.vessel, s.pol, s.pod, DB.port(s.pol).name, DB.port(s.pod).name].join(' ').toLowerCase().includes(q))
       .sort((a, b) => (a.stage >= 6) - (b.stage >= 6) || attention(b) - attention(a) || a.eta.localeCompare(b.eta)).slice(0, 20);
-    $('tres').innerHTML = hits.map(s => `<button class="act" type="button" data-open="${s.id}">
+    $('tres').innerHTML = hits.map(s => `<button class="act" type="button" data-open="${E(s.id)}">
       <div class="r1"><span>Booking # ${E(s.booking)} • <em>${s.dir}</em></span><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></div>
       <p class="cap">${E(company(s.clientId))} • ${UI.date(s.eta)}</p><div class="big">${E(s.pol.slice(2))} → ${E(s.pod.slice(2))}</div></button>`).join('') || `<div class="empty">No job matches “${E(q)}”.</div>`;
   }
@@ -120,7 +120,7 @@
       <div class="cols">
         <article class="card"><div class="hd"><h3>Jobs needing attention</h3><a class="link" href="#jobs">All jobs →</a></div>
           <div class="tbl-wrap"><table><thead><tr><th>Job</th><th>Client</th><th>Route</th><th>Owner</th><th>Issue</th><th>Status</th></tr></thead><tbody>
-          ${att.map(s => `<tr class="click" data-job="${s.id}"><td><b>#${E(s.booking)}</b><small>${s.dir}</small></td><td>${E(company(s.clientId))}</td><td>${E(s.pol.slice(2))} → ${E(s.pod.slice(2))}</td><td>${ava(s.owner)}</td><td>${[s.delayed ? 'Delayed' : '', (s.pending || []).length ? 'Waiting on client docs' : '', s.buy > s.sell ? 'Loss-making' : ''].filter(Boolean).join(' · ')}</td><td><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nothing needs attention right now.</td></tr>'}
+          ${att.map(s => `<tr class="click" data-job="${E(s.id)}"><td><b>#${E(s.booking)}</b><small>${s.dir}</small></td><td>${E(company(s.clientId))}</td><td>${E(s.pol.slice(2))} → ${E(s.pod.slice(2))}</td><td>${ava(s.owner)}</td><td>${[s.delayed ? 'Delayed' : '', (s.pending || []).length ? 'Waiting on client docs' : '', s.buy > s.sell ? 'Loss-making' : ''].filter(Boolean).join(' · ')}</td><td><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nothing needs attention right now.</td></tr>'}
           </tbody></table></div></article>
         <article class="card cash"><div class="hd"><h3>Cash position · next 14 days</h3></div>
           <div class="line">Expected from clients <b class="num">${UI.money(inn)}</b></div><div class="bar"><i style="width:${inn / max * 100}%;background:var(--green)"></i></div>
@@ -132,7 +132,7 @@
       </div>
       <div class="cols cols2">
         <article class="card"><div class="hd"><h3>New booking requests</h3><a class="link" href="#requests">All requests →</a></div>
-          ${newReq.map(r => `<div class="ap"><b>${E(company(r.clientId))}</b><small>${E(DB.port(r.pol).name)} → ${E(DB.port(r.pod).name)} · ${E(r.type)} × ${r.qty} · ready ${UI.short(r.ready)}</small><div class="btns"><a class="b" href="#requests">Open</a></div></div>`).join('') || '<p class="muted">No new requests.</p>'}
+          ${newReq.map(r => `<div class="ap"><b>${E(company(r.clientId))}</b><small>${E(DB.port(r.pol).name)} → ${E(DB.port(r.pod).name)} · ${E(r.type)} × ${E(r.qty)} · ready ${UI.short(r.ready)}</small><div class="btns"><a class="b" href="#requests">Open</a></div></div>`).join('') || '<p class="muted">No new requests.</p>'}
         </article>
         <article class="card feed"><div class="hd"><h3>Client portal activity</h3><span class="live"></span></div>
           ${D.activity.slice(0, 6).map(a => `<div class="it"><i style="background:var(--${{ green: 'green', blue: 'blue', orange: 'orange', red: 'red' }[a.c] || 'blue'})"></i><div><b>${E(a.t)}</b><small>${E(a.d)} · ${UI.ago(a.at)}</small></div></div>`).join('')}
@@ -152,10 +152,10 @@
       <div class="filters">
         <label class="search">${I('search')}<span class="sr">Search jobs</span><input id="jq" type="search" placeholder="Booking, client, container…" value="${E(jobQ)}"></label>
         <div class="pills">${[['open', 'Open'], ['attention', 'Needs attention'], ['done', 'Delivered'], ['all', 'All']].map(([k, l]) => `<button type="button" data-jf="${k}" aria-pressed="${jobFilter === k}">${l}</button>`).join('')}</div>
-        <select class="sm" id="jo" aria-label="Owner"><option value="">All owners</option>${D.staff.map(s => `<option value="${s.id}"${s.id === jobOwner ? ' selected' : ''}>${E(s.name)}</option>`).join('')}</select>
+        <select class="sm" id="jo" aria-label="Owner"><option value="">All owners</option>${D.staff.map(s => `<option value="${E(s.id)}"${s.id === jobOwner ? ' selected' : ''}>${E(s.name)}</option>`).join('')}</select>
       </div>
       <div class="tbl-wrap"><table><thead><tr><th>Booking</th><th>Client</th><th>Route</th><th>Cargo</th><th>ETA</th><th>Owner</th><th class="right">Margin</th><th>Docs</th><th>Status</th></tr></thead><tbody>
-      ${list.map(s => { const m = s.sell - s.buy; return `<tr class="click" data-job="${s.id}"><td><b>#${E(s.booking)}</b><small>${s.dir}</small></td><td>${E(company(s.clientId))}</td><td>${E(DB.port(s.pol).name)} → ${E(DB.port(s.pod).name)}</td><td>${E(s.type)} × ${s.qty}<small>${E(s.mode)}</small></td><td>${UI.short(s.eta)}</td><td>${ava(s.owner)}</td><td class="right num ${m < 0 ? 'neg' : 'pos'}">${m < 0 ? '−' : ''}${UI.money(Math.abs(m))}</td><td>${(s.docs || []).length}/${DB.DOCS.length}${(s.pending || []).length ? ` <span class="badge pending">${s.pending.length} pending</span>` : ''}</td><td><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></td></tr>`; }).join('') || '<tr><td colspan="9" class="empty">No jobs match.</td></tr>'}
+      ${list.map(s => { const m = s.sell - s.buy; return `<tr class="click" data-job="${E(s.id)}"><td><b>#${E(s.booking)}</b><small>${s.dir}</small></td><td>${E(company(s.clientId))}</td><td>${E(DB.port(s.pol).name)} → ${E(DB.port(s.pod).name)}</td><td>${E(s.type)} × ${E(s.qty)}<small>${E(s.mode)}</small></td><td>${UI.short(s.eta)}</td><td>${ava(s.owner)}</td><td class="right num ${m < 0 ? 'neg' : 'pos'}">${m < 0 ? '−' : ''}${UI.money(Math.abs(m))}</td><td>${(s.docs || []).length}/${DB.DOCS.length}${(s.pending || []).length ? ` <span class="badge pending">${s.pending.length} pending</span>` : ''}</td><td><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></td></tr>`; }).join('') || '<tr><td colspan="9" class="empty">No jobs match.</td></tr>'}
       </tbody></table></div></article>`;
     $('jq').oninput = e => { jobQ = e.target.value; const pos = e.target.selectionStart; jobs(); $('jq').focus(); $('jq').setSelectionRange(pos, pos); };
     view.querySelectorAll('[data-jf]').forEach(b => b.onclick = () => { jobFilter = b.dataset.jf; jobs(); });
@@ -170,8 +170,8 @@
     if (dlg.open) dlg.close();
     body.innerHTML = `<form id="jf"><h2>${s ? 'Booking #' + E(s.booking) : 'New job'}</h2>
       ${s ? `<p class="muted">${E(company(s.clientId))} · ${E(s.container)} · changes appear in the client’s portal straight away.</p>` : ''}
-      <div class="row2"><div class="f"><label for="j-client">Client</label><select id="j-client" ${s ? 'disabled' : ''}>${D.clients.map(c => `<option value="${c.id}">${E(c.company)}</option>`).join('')}</select></div>
-        <div class="f"><label for="j-owner">Owner</label><select id="j-owner">${D.staff.map(x => `<option value="${x.id}">${E(x.name)}</option>`).join('')}</select></div></div>
+      <div class="row2"><div class="f"><label for="j-client">Client</label><select id="j-client" ${s ? 'disabled' : ''}>${D.clients.map(c => `<option value="${E(c.id)}">${E(c.company)}</option>`).join('')}</select></div>
+        <div class="f"><label for="j-owner">Owner</label><select id="j-owner">${D.staff.map(x => `<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select></div></div>
       <div class="row2"><div class="f"><label for="j-pol">From</label><select id="j-pol">${ports}</select></div><div class="f"><label for="j-pod">To</label><select id="j-pod">${ports}</select></div></div>
       <div class="row2"><div class="f"><label for="j-dir">Direction</label><select id="j-dir"><option>IMPORT</option><option>EXPORT</option></select></div>
         <div class="f"><label for="j-type">Container / cargo</label><input id="j-type" value="${v('type', '40ft High Cube')}"></div></div>
@@ -227,8 +227,8 @@
     view.innerHTML = `<article class="card"><div class="hd"><h3>Booking requests from clients</h3></div>
       <p class="muted" style="margin:-4px 0 12px">Clients send these from “Rebook” or “New booking request” in their portal. Quote them, then convert to a job once confirmed.</p>
       <div class="tbl-wrap"><table><thead><tr><th>Client</th><th>Route</th><th>Cargo</th><th>Ready</th><th>Notes</th><th>Status</th><th></th></tr></thead><tbody>
-      ${list.map(r => `<tr><td><b>${E(company(r.clientId))}</b><small>Sent ${UI.short(r.created)}</small></td><td>${E(DB.port(r.pol).name)} → ${E(DB.port(r.pod).name)}</td><td>${E(r.type)} × ${r.qty}<small>${E(r.mode)}</small></td><td>${UI.short(r.ready)}</td><td style="max-width:220px">${E(r.notes || '—')}</td><td><span class="badge ${r.status.toLowerCase()}">${E(r.status)}</span></td>
-        <td class="right" style="white-space:nowrap">${r.status === 'Requested' ? `<button class="b" type="button" data-rq="${r.id}" data-v="Quoted">Mark quoted</button> ` : ''}${['Requested', 'Quoted'].includes(r.status) ? `<button class="b or" type="button" data-convert="${r.id}">Convert to job</button> <button class="b danger" type="button" data-rq="${r.id}" data-v="Declined">Decline</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No requests yet.</td></tr>'}
+      ${list.map(r => `<tr><td><b>${E(company(r.clientId))}</b><small>Sent ${UI.short(r.created)}</small></td><td>${E(DB.port(r.pol).name)} → ${E(DB.port(r.pod).name)}</td><td>${E(r.type)} × ${E(r.qty)}<small>${E(r.mode)}</small></td><td>${UI.short(r.ready)}</td><td style="max-width:220px">${E(r.notes || '—')}</td><td><span class="badge ${r.status.toLowerCase()}">${E(r.status)}</span></td>
+        <td class="right" style="white-space:nowrap">${r.status === 'Requested' ? `<button class="b" type="button" data-rq="${E(r.id)}" data-v="Quoted">Mark quoted</button> ` : ''}${['Requested', 'Quoted'].includes(r.status) ? `<button class="b or" type="button" data-convert="${E(r.id)}">Convert to job</button> <button class="b danger" type="button" data-rq="${E(r.id)}" data-v="Declined">Decline</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No requests yet.</td></tr>'}
       </tbody></table></div></article>`;
   }
 
@@ -245,7 +245,7 @@
       <article class="card" style="margin-top:12px"><div class="hd"><h3>Client logins</h3><div class="btns"><button class="b gb" type="button" id="newCo">${I('plus')} New client company</button><button class="b gb" type="button" id="newUser">${I('plus')} Create client login</button></div></div>
         <div class="filters"><div class="pills">${[['all', 'All users'], ['active', 'Active'], ['invited', 'Invite pending'], ['suspended', 'Suspended']].map(([k, l]) => `<button type="button" data-uf="${k}" aria-pressed="${userFilter === k}">${l}</button>`).join('')}</div></div>
         <div class="tbl-wrap"><table><thead><tr><th>Company</th><th>User</th><th>Access</th><th>Account manager</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody>
-        ${users.map(u => { const c = DB.client(u.clientId) || {}; return `<tr><td><b>${E(c.company)}</b><small>ID ${E(c.id)}</small></td><td>${E(u.name)}<small>${E(u.email)}</small></td><td>${ACCESS[u.access]}</td><td>${ava(c.manager)}</td><td>${u.lastLogin ? UI.short(u.lastLogin) : 'Never'}</td><td><span class="badge ${u.status.toLowerCase()}">${u.status === 'Invited' ? 'Invite pending' : E(u.status)}</span></td><td class="right"><button class="b" type="button" data-user="${u.id}">Manage</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="empty">No users here.</td></tr>'}
+        ${users.map(u => { const c = DB.client(u.clientId) || {}; return `<tr><td><b>${E(c.company)}</b><small>ID ${E(c.id)}</small></td><td>${E(u.name)}<small>${E(u.email)}</small></td><td>${ACCESS[u.access]}</td><td>${ava(c.manager)}</td><td>${u.lastLogin ? UI.short(u.lastLogin) : 'Never'}</td><td><span class="badge ${u.status.toLowerCase()}">${u.status === 'Invited' ? 'Invite pending' : E(u.status)}</span></td><td class="right"><button class="b" type="button" data-user="${E(u.id)}">Manage</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="empty">No users here.</td></tr>'}
         </tbody></table></div></article>
       <div class="cols3">${Object.entries({ full: 'Shipments, tracking, documents, rebooking and invoices.', tracking: 'Shipment status and documents only — for warehouse or logistics staff. No prices.', finance: 'Invoices, statements and payments only — for accounts teams.' }).map(([k, d]) => `<div class="card"><h3>${ACCESS[k]}</h3><p class="muted" style="margin-top:6px;font-size:12px">${d}</p></div>`).join('')}</div>`;
     view.querySelectorAll('[data-uf]').forEach(b => b.onclick = () => { userFilter = b.dataset.uf; clients(); });
@@ -265,7 +265,7 @@
 
   function userForm() {
     open(`<form id="uf"><h2>Create client login</h2><p class="muted">The client gets a temporary password and sets their own on first sign-in.</p>
-      <div class="f"><label for="u-co">Client company</label><select id="u-co">${D.clients.map(c => `<option value="${c.id}">${E(c.company)} (ID ${c.id})</option>`).join('')}</select></div>
+      <div class="f"><label for="u-co">Client company</label><select id="u-co">${D.clients.map(c => `<option value="${E(c.id)}">${E(c.company)} (ID ${c.id})</option>`).join('')}</select></div>
       <div class="row2"><div class="f"><label for="u-name">Full name</label><input id="u-name" required></div><div class="f"><label for="u-email">Work email</label><input id="u-email" type="email" required></div></div>
       <div class="f"><label>Access level</label><div class="choice">${Object.entries(ACCESS).map(([k, l], i) => `<label><input type="radio" name="acc" value="${k}"${i ? '' : ' checked'}>${l}<small>${{ full: 'Everything', tracking: 'No prices', finance: 'Invoices only' }[k]}</small></label>`).join('')}</div></div>
       <div class="actions"><button class="b" type="button" id="uCancel">Cancel</button><button class="b or lg">Create login</button></div></form>`);
@@ -285,7 +285,7 @@
   function companyForm() {
     open(`<form id="cf"><h2>New client company</h2>
       <div class="f"><label for="c-name">Company name</label><input id="c-name" required></div>
-      <div class="row2"><div class="f"><label for="c-mgr">Account manager</label><select id="c-mgr">${D.staff.map(s => `<option value="${s.id}">${E(s.name)}</option>`).join('')}</select></div>
+      <div class="row2"><div class="f"><label for="c-mgr">Account manager</label><select id="c-mgr">${D.staff.map(s => `<option value="${E(s.id)}">${E(s.name)}</option>`).join('')}</select></div>
         <div class="f"><label for="c-terms">Payment terms</label><select id="c-terms"><option>50% advance · balance on arrival</option><option>100% advance</option><option>100% before release</option><option>30 days on balance</option></select></div></div>
       <div class="actions"><button class="b" type="button" id="cCancel">Cancel</button><button class="b or lg">Add company</button></div></form>`);
     $('cCancel').onclick = close;
@@ -337,7 +337,7 @@
   }
 
   function financeForms() {
-    const shipOpts = D.shipments.slice().sort((a, b) => b.booking.localeCompare(a.booking)).map(x => `<option value="${x.id}">#${E(x.booking)} · ${E(company(x.clientId))}</option>`).join('');
+    const shipOpts = D.shipments.slice().sort((a, b) => b.booking.localeCompare(a.booking)).map(x => `<option value="${E(x.id)}">#${E(x.booking)} · ${E(company(x.clientId))}</option>`).join('');
     $('newInv').onclick = () => {
       open(`<form id="if"><h2>New invoice</h2>
         <div class="row2"><div class="f"><label for="i-id">Invoice no.</label><input id="i-id" required placeholder="INV-1150"></div><div class="f"><label for="i-ship">Booking</label><select id="i-ship" required>${shipOpts}</select></div></div>
