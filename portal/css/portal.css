@@ -55,6 +55,7 @@ button{cursor:pointer}
 .pop .who b{display:block}
 .pop button,.pop a{display:block;width:100%;text-align:left;padding:8px 10px;border:0;background:none;border-radius:8px;text-decoration:none}
 .pop button:hover,.pop a:hover{background:var(--bg)}
+.pop svg{width:15px;height:15px;display:inline-block;vertical-align:-3px;margin-right:6px}
 .notes{min-width:300px}
 .notes .n{padding:10px;border-radius:8px}
 .notes .n+.n{border-top:1px solid var(--line)}
