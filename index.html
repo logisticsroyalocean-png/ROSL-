@@ -208,33 +208,42 @@ header nav .links{display:flex;gap:8px}
 
 /* cta */
 .cta{position:relative;max-width:1443px;margin:90px auto 0;border:1px solid var(--line);border-radius:32px;overflow:hidden;min-height:795px}
-.cta .orb{position:absolute;left:calc(50% + 231px);top:121px;width:532px;aspect-ratio:1;transform:translateX(-50%);border-radius:50%;overflow:hidden}
-.cta .orb::before{content:"";position:absolute;inset:14%;background:radial-gradient(closest-side,#9dc0ff,#9dc0ff00);filter:blur(24px);animation:pulse 5s ease-in-out infinite}
-@keyframes pulse{50%{transform:scale(1.12) translate(4%,3%)}}
-.cta .orb img{position:absolute;inset:2%;width:96%}
-.cta .play{position:absolute;left:calc(50% - 17px);top:calc(50% - 105px);transform:translate(-50%,-50%);width:108px;height:108px;border-radius:50%;border:1px solid #dfdfdf;background:#fff;box-shadow:5px 20px 34px #0000001a;display:grid;place-items:center;z-index:3}
+.cta .orb{position:absolute;left:calc(50% + 231px);top:121px;width:532px;aspect-ratio:1;transform:translateX(-50%)}
+.cta canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.cta{overflow-anchor:none}
+.cta.run .orb{top:64px;width:740px}
+.cta .play{position:absolute;left:calc(50% - 17px);top:calc(50% - 105px);transform:translate(-50%,-50%);width:108px;height:108px;border-radius:50%;border:1px solid #dfdfdf;background:#fff;box-shadow:5px 20px 34px #0000001a;display:grid;place-items:center;z-index:3;transition:transform .45s cubic-bezier(.5,-.4,.3,1),opacity .35s,visibility .45s}
+.cta .play::after{content:"";position:absolute;inset:-1px;border-radius:50%;border:2px solid #738ee7;animation:ring 2.2s ease-out infinite;pointer-events:none}
+@keyframes ring{from{opacity:.7}to{transform:scale(1.7);opacity:0}}
+.cta .play:hover{transform:translate(-50%,-50%) scale(1.07)}
+.cta.go .play,.cta.run .play{transform:translate(-50%,30%) scale(.3);opacity:0;visibility:hidden}
 .cta .play img{width:24px}
 .cta .copy{position:absolute;left:44px;top:505px;z-index:3;max-width:560px}
 .cta h2{font-weight:400;font-size:32px;letter-spacing:-1px;line-height:1.25}
 .cta .copy p{color:var(--mute);font-size:20px;line-height:1.2;margin-top:8px;max-width:398px}
-.cta .fade{position:absolute;left:459px;right:0;bottom:0;height:358px;background:linear-gradient(#fff0,#fff 55%);z-index:2}
 .quiz{position:absolute;left:487px;right:44px;bottom:44px;z-index:3}
 .quiz .q{font-size:14px;color:var(--mute);margin-bottom:14px}
 .opts button.on{border-color:var(--orange);background:#fff7ef}
-.cta .copy h2,.cta .copy p,.quiz{transition:opacity .25s}
-.cta.fading .copy h2,.cta.fading .copy p,.cta.fading .quiz{opacity:0}
+.cta .copy h2,.cta .copy p,.quiz{transition:opacity .3s,transform .45s cubic-bezier(.2,.8,.2,1)}
+.cta.fading .copy h2,.cta.fading .copy p{opacity:0;transform:translateY(18px)}
+.cta.fading .quiz{opacity:0;transform:translateY(-34px)}
+.cta.jump .copy h2,.cta.jump .copy p,.cta.jump .quiz{transition:none}
+.opts>*{animation:pop .55s cubic-bezier(.2,1.5,.4,1) both;animation-delay:calc(var(--i,0)*80ms)}
+@keyframes pop{from{opacity:0;transform:translateY(34px) scale(.85)}}
+.opts button.pick{background:var(--grad);border-color:transparent;background-origin:border-box;color:#fff;animation:pick .5s ease both}
+@keyframes pick{40%{transform:scale(1.1)}to{transform:translateY(-10px) scale(1.03)}}
 .pre{font-size:13px;color:var(--soft);margin-top:10px}
 .opts .wa{background:#25d366;border-color:#25d366;color:#fff;border-radius:24px;font-size:20px;padding:16px 26px}.opts .wa:hover{background:#1da851;border-color:#1da851}
 .opts{display:flex;flex-wrap:wrap;gap:14px}
 .opts button{background:#fff;border:1px solid #d5d5d5;border-radius:24px;padding:18px 28px;font-size:22px;font-weight:400;letter-spacing:-.5px}
-.opts button:hover{border-color:var(--orange)}
+@media(hover:hover){.opts button:hover{border-color:var(--orange)}}
 .bar{display:flex;gap:6px;margin-top:26px}
 .bar i{flex:1;height:2px;background:#d5d5d5}
 .bar i.on{background:var(--grad)}
 .cta .arrows{position:absolute;left:44px;bottom:44px;display:flex;gap:8px;z-index:3}
 .done{font-size:20px;line-height:1.4}
 .done b{font-weight:500}
-@media(max-width:640px){.opts button{font-size:15px;padding:12px 18px;border-radius:999px}.cta{min-height:0;padding:28px 20px 28px;margin-inline:16px}.cta .orb{position:relative;left:auto;top:auto;transform:none;width:min(360px,80%);margin:0 auto}.cta .play{top:200px;left:50%;width:80px;height:80px}.cta .copy,.quiz,.cta .arrows{position:relative;left:auto;right:auto;top:auto;bottom:auto}.cta .copy{margin-top:16px}.quiz{margin-top:24px}.cta .arrows{margin-top:20px}.cta .fade{display:none}}
+@media(max-width:640px){.opts button{font-size:15px;padding:12px 18px;border-radius:999px}.cta{min-height:0;padding:28px 20px 28px;margin-inline:16px}.cta{display:flex;flex-direction:column;scroll-margin-top:90px}.cta .orb,.cta.run .orb{position:relative;left:auto;top:auto;transform:none;width:min(360px,80%);margin:0 auto}.cta.run .orb{width:100%;aspect-ratio:auto;height:250px;margin-top:14px}.cta.run:not(.done) .quiz{order:-1;margin-top:0;min-height:176px;display:flex;flex-direction:column}.cta.run:not(.done) .opts{justify-content:center;gap:10px}.cta.run:not(.done) .q{text-align:center}.cta.run:not(.done) .bar{order:-1;margin:0 0 18px}.cta.run .copy{min-height:128px}.cta .play{top:200px;left:50%;width:80px;height:80px}.cta .copy,.quiz,.cta .arrows{position:relative;left:auto;right:auto;top:auto;bottom:auto}.cta .copy{margin-top:16px}.quiz{margin-top:24px}.cta .arrows{margin-top:20px}}
 
 /* footer */
 footer{position:relative;border-top:1px solid var(--line);margin-top:150px;overflow:hidden}
@@ -439,9 +448,8 @@ html.loading{overflow:hidden}
 </section>
 
 <section class="cta" id="start" aria-labelledby="cta-h">
-  <div class="orb" aria-hidden="true"><img src="assets/orb.svg" alt=""></div>
-  <button class="play" aria-label="Play intro video"><img src="assets/play.svg" alt=""></button>
-  <div class="fade"></div>
+  <div class="orb" aria-hidden="true"></div><canvas id="glow" aria-hidden="true"></canvas><canvas id="ball" aria-hidden="true"></canvas>
+  <button class="play" aria-label="Start the shipment questions"><img src="assets/play.svg" alt=""></button>
   <div class="copy"><h2 id="cta-h">Ready to get your shipment moving?<br>Let’s lock in your <span class="g">starting point</span></h2><p>Answer a few quick questions—we’ll guide you from there.</p></div>
   <div class="quiz" id="quiz" aria-live="polite"></div>
   <div class="arrows"><button class="icon" id="qback" aria-label="Previous question"><img src="assets/chevron-cta.svg" alt="" style="transform:rotate(-90deg)"></button><button class="icon" id="qnext" aria-label="Next question"><img src="assets/chevron-cta.svg" alt="" style="transform:rotate(90deg)"></button></div>
@@ -573,11 +581,59 @@ const paint=()=>{const h=$('cta-h'),p=document.querySelector('.cta .copy p'),q=$
  else if(qI<qs.length){h.textContent=qs[qI][0];p.textContent=qs[qI][1];q.innerHTML=`<p class="q">${qI+1} of ${qs.length}</p><div class="opts">${qs[qI][2].map(o=>`<button class="${ans[qI]==o?'on':''}" data-o="${o}">${o}</button>`).join('')}</div>`+bar}
  else{h.innerHTML='<span class="g">Thanks</span> – you’re on our radar now';p.textContent='Your answers are ready in WhatsApp. Press send and our team will get in touch within a few hours.';q.innerHTML=`<p class="q">Your plan: ${ans.join(' · ')}</p><div class="opts"><a class="btn wa" href="${waLink()}" target="_blank" rel="noopener">Send on WhatsApp</a><button data-reset>Start Over</button></div>`+bar}};
 function waLink(){const lines=['Hello Royal Ocean, I filled in the shipment form on royalosl.com.',''].concat(qs.map((x,i)=>`${x[0]} ${ans[i]||'-'}`));return 'https://wa.me/923395007675?text='+encodeURIComponent(lines.join('\n'))}
-const drawQ=()=>{cta.classList.add('fading');setTimeout(()=>{paint();cta.classList.remove('fading')},250)};
-$('quiz').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-start'))qI=0;else if(b.hasAttribute('data-reset')){qI=-1;ans.length=0}else{ans[qI]=b.dataset.o;qI++;if(qI==qs.length){try{window.open(waLink(),'_blank','noopener')}catch(_){}}}drawQ()};
-document.querySelector('.cta .play').onclick=()=>{if(qI<0){qI=0;drawQ()}};
-$('qback').onclick=()=>{if(qI>-1){qI--;drawQ()}};
-$('qnext').onclick=()=>{if(qI<0||(qI<qs.length&&ans[qI])){qI++;drawQ()}};
+// 3D ball: a geodesic wireframe that spins, drops and grows with each step
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ball=(()=>{
+ const cv=$('ball'),gl=$('glow'),c=cv.getContext('2d'),g=gl.getContext('2d'),orb=cta.querySelector('.orb');
+ const t=(1+Math.sqrt(5))/2,nz=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)};
+ const V=[[-1,t,0],[1,t,0],[-1,-t,0],[1,-t,0],[0,-1,t],[0,1,t],[0,-1,-t],[0,1,-t],[t,0,-1],[t,0,1],[-t,0,-1],[-t,0,1]].map(nz);
+ const F=[[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],[3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],[4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]];
+ const key=(a,b)=>a<b?a+'_'+b:b+'_'+a,mid={},E={};
+ const m=(a,b)=>mid[key(a,b)]??=V.push(nz(V[a].map((x,i)=>x+V[b][i])))-1;
+ for(const [a,b,d] of F){const x=m(a,b),y=m(b,d),z=m(d,a);for(const [p,q] of [[a,x],[x,b],[b,y],[y,d],[d,z],[z,a],[x,y],[y,z],[z,x]])E[key(p,q)]=[p,q]}
+ const edges=Object.values(E),cols=['0,163,193','115,142,231','255,136,14'];
+ let W=0,H=0,k=1,run=false,on=false,raf=0,last=0,fl=110,yaw=.4,pitch=.35,vy=.45,vx=0,ga=0,gv=.5,time=0;
+ const S={x:0,y:0,r:0,a:1,b:0},T={...S},U={x:0,y:0,r:0,a:0,b:0};
+ const place=snap=>{W=cta.clientWidth;H=cta.clientHeight;k=Math.min(devicePixelRatio||1,2);
+  if(cv.width!=Math.round(W*k)||cv.height!=Math.round(H*k)){cv.width=Math.round(W*k);cv.height=Math.round(H*k);gl.width=Math.ceil(W/4);gl.height=Math.ceil(H/4)}
+  const B=cta.getBoundingClientRect(),o=orb.getBoundingClientRect(),small=innerWidth<=640,w=o.width,h=o.height;
+  T.x=o.left-B.left-cta.clientLeft+w/2;T.r=small&&run?Math.min(w*.5,210):w*.48;T.y=o.top-B.top-cta.clientTop+(small&&run?T.r+10:h/2);T.b=small?(run?o.bottom-B.top:H+400):H-150;fl=small?110:210;
+  if(snap||!S.r)Object.assign(S,T)};
+ const draw=()=>{
+  const R=S.r*(1+.018*Math.sin(time*1.6)),X=S.x,Y=S.y+(still?0:Math.sin(time*1.1)*R*.025);
+  g.setTransform(.25,0,0,.25,0,0);g.clearRect(0,0,W+8,H+8);c.setTransform(k,0,0,k,0,0);c.clearRect(0,0,W,H);
+  cols.forEach((q,i)=>{const a=ga+i*2.094,x=X+Math.cos(a)*R*.66,y=Y+Math.sin(a)*R*.6,z=R*(.82+.1*Math.sin(time*.9+i*2)),d=g.createRadialGradient(x,y,0,x,y,z);
+   d.addColorStop(0,`rgba(${q},${.5*S.a})`);d.addColorStop(.45,`rgba(${q},${.26*S.a})`);d.addColorStop(1,`rgba(${q},0)`);g.fillStyle=d;g.fillRect(x-z,y-z,2*z,2*z)});
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cx=Math.cos(pitch),sx=Math.sin(pitch);
+  const P=V.map(([x,y,z])=>{const x1=x*cy+z*sy,z1=z*cy-x*sy,y2=y*cx-z1*sx,z2=y*sx+z1*cx,f=3.6/(3.6-z2);return[X+x1*R*f*.95,Y+y2*R*f*.95,z2]});
+  c.lineCap='round';
+  for(const [a,b] of edges){const p=P[a],q=P[b],z=(p[2]+q[2])/2,al=z>0?.35+.5*z:.1;c.strokeStyle=`rgba(1,35,41,${al*S.a})`;c.lineWidth=z>0?1.1+.5*z:.8;c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.stroke()}
+  if(S.b<H)for(const q of [g,c]){const d=q.createLinearGradient(0,S.b-fl,0,S.b);d.addColorStop(0,'rgba(0,0,0,0)');d.addColorStop(1,'#000');q.globalCompositeOperation='destination-out';q.fillStyle=d;q.fillRect(0,S.b-fl,W+8,H+8);q.globalCompositeOperation='source-over'}};
+ const tick=n=>{raf=0;let dt=Math.min(.05,(n-last)/1000||.016);last=n;time+=dt;
+  for(let i=0,h=dt/4;i<4;i++)for(const q in S){const K=q=='a'?60:85,D=q=='a'?15:11;U[q]+=((T[q]-S[q])*K-U[q]*D)*h;S[q]+=U[q]*h}
+  S.a=Math.max(0,Math.min(1,S.a));
+  yaw+=vy*dt;pitch+=vx*dt;ga+=gv*dt;const e=Math.exp(-dt*1.5);vy=.45+(vy-.45)*e;vx=(vx+(.35+.22*Math.sin(time*.5)-pitch)*dt*2)*e;gv=.5+(gv-.5)*e;
+  draw();if(on)raf=requestAnimationFrame(tick)};
+ const wake=()=>{if(still){place(1);draw()}else if(on&&!raf){last=performance.now();raf=requestAnimationFrame(tick)}};
+ new IntersectionObserver(x=>{on=x[0].isIntersecting;wake()}).observe(cta);
+ new ResizeObserver(()=>{place(still||!run&&!cta.classList.contains('go'));if(still||!on)draw()}).observe(cta);
+ cta.addEventListener('pointermove',e=>{if(e.pointerType=='mouse'&&!still)vy=Math.max(-5,Math.min(5,vy+e.movementX*.012))});
+ place(1);draw();
+ return{kick:d=>{if(still)return;vy=d*7.5;vx=d*-1.6;gv=d*4.5;U.r+=S.r*1.5},
+  drop:()=>{if(still)return;T.y+=S.r*.75;T.a=.05;vy=9;gv=5},
+  set:v=>{run=v;place(0);T.a=1;if(!still&&cta.classList.contains('jump')){S.r=T.r*.7;S.x=T.x;S.y=T.y+T.r*.6;S.a=0;S.b=T.b;U.y=U.r=0}wake()}}})();
+let busy=false;
+const inView=()=>{if(innerWidth>640||qI<0)return;if(Math.abs(cta.getBoundingClientRect().top-90)>24)cta.scrollIntoView({behavior:still?'auto':'smooth',block:'start'})};
+// dir: 1 forward, -1 back. The ball drops when the questions open or close and spins on every answer.
+const drawQ=(dir=1,wait=0)=>{if(busy)return;busy=true;const run=qI>=0,flip=run!=cta.classList.contains('run');
+ setTimeout(()=>{cta.classList.add('fading');if(flip){if(run)cta.classList.add('go');ball.drop()}else ball.kick(dir);
+  setTimeout(()=>{cta.classList.add('jump');cta.classList.toggle('run',run);cta.classList.toggle('done',qI>=qs.length);cta.classList.remove('go');paint();
+   [...$('quiz').querySelectorAll('.opts>*')].forEach((b,i)=>b.style.setProperty('--i',i));
+   if(flip)ball.set(run);inView();cta.offsetHeight;cta.classList.remove('jump');cta.classList.remove('fading');busy=false},flip?480:300)},wait)};
+$('quiz').onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;let dir=1,wait=0;if(b.hasAttribute('data-start'))qI=0;else if(b.hasAttribute('data-reset')){qI=-1;ans.length=0;dir=-1}else{ans[qI]=b.dataset.o;qI++;b.classList.add('pick');wait=still?0:430;if(qI==qs.length){try{window.open(waLink(),'_blank','noopener')}catch(_){}}}drawQ(dir,wait)};
+document.querySelector('.cta .play').onclick=()=>{if(qI<0&&!busy){qI=0;drawQ()}};
+$('qback').onclick=()=>{if(qI>-1&&!busy){qI--;drawQ(-1)}};
+$('qnext').onclick=()=>{if(!busy&&(qI<0||(qI<qs.length&&ans[qI]))){qI++;drawQ()}};
 paint();
 
 // footer links
