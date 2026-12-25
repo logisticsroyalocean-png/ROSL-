@@ -11,5 +11,5 @@
  */
 window.ROSL_CONFIG = {
   supabaseUrl: 'https://dnjgmbaektikdzojmnmc.supabase.co',
-  supabaseAnonKey: ''
+  supabaseAnonKey: 'sb_publishable_dhldIVqLTGcqfLzKCKMKWw_BCKvh-EE'
 };
