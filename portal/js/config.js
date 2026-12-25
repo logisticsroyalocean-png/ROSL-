@@ -10,6 +10,6 @@
  * NEVER put the "service_role" key here.
  */
 window.ROSL_CONFIG = {
-  supabaseUrl: '',
+  supabaseUrl: 'https://dnjgmbaektikdzojmnmc.supabase.co',
   supabaseAnonKey: ''
 };
