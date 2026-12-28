@@ -54,12 +54,16 @@ This runs on Supabase's server and is what creates client logins, resets passwor
    The anon key is meant to be public. **Never** put the `service_role` key in the website.
 3. Publish the website. Go to `royalosl.com/portal`, choose **Royal Ocean staff**, sign in with your admin login.
 
+4. The first staff sign-in asks for two things: setting up two-step sign-in (a 6-digit code from your phone's passwords app or an authenticator app), then a new password. Staff and admins can't see any data without the code.
+
 ### 7. Start using it
-- **Team & Roles → Add team member** creates a login for each member of staff.
+- **Team & Roles → Add team member** creates a login for each member of staff. **Manage** resets a login (forgotten password or lost phone) or removes it when someone leaves, handing their jobs to someone else.
 - **Clients & Portal Access → New client company**, then **Create client login**. Copy the message it shows (link + email + temporary password) and send it to the client by email. They set their own password on first sign-in.
 - **Jobs & Shipments → New job** adds a shipment. Upload the B/L, invoice and other PDFs in the job; the client downloads them from their dashboard.
 - **Finance → Invoice settings** (admin): enter the address, NTN and bank details printed on invoices, and the next job and invoice numbers. These are stored in Supabase, not in this public repository.
 - **Finance → New invoice** fills in the job details, adds up charges, exchange rate and sales tax, and makes the PDF. **New payable** records money owed to agents and carriers.
+- **Finance → Price changes** (admin) lists every price, payment and bank detail change and who made it.
+- If the only admin loses their phone: Supabase → SQL Editor → `delete from auth.mfa_factors where user_id = (select id from auth.users where email = 'YOUR EMAIL');`, then sign in and set it up again.
 
 ---
 
@@ -73,7 +77,7 @@ This runs on Supabase's server and is what creates client logins, resets passwor
 | Send booking requests | ✓ | – | – | ✓ | ✓ |
 | See job prices, buying costs, agent payables, approvals | – | – | – | ✓ | ✓ |
 | Create jobs, invoices, client logins | – | – | – | ✓ | ✓ |
-| Approve, pay agents, suspend or delete logins, add staff | – | – | – | – | ✓ |
+| Approve, pay agents, suspend or delete logins, add, reset or remove staff, see price changes | – | – | – | – | ✓ |
 
 Clients never see other companies' data or Royal Ocean's buying costs. Suspending a login or a company blocks it immediately.
 

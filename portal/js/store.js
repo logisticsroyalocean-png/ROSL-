@@ -124,7 +124,20 @@
     const u = s && (s.kind === 'staff' ? db.staff : db.users).find(x => x.id === s.id);
     me = u ? Object.assign({ kind: s.kind }, u) : null;
   }
-  function demoSave() { localStorage.setItem(KEY, JSON.stringify(db)); }
+  function demoSave() { demoPriceLog(); localStorage.setItem(KEY, JSON.stringify(db)); }
+  // The live database records price changes itself (price_log in schema.sql); this copies that for the sample data.
+  function demoPriceLog() {
+    let old; try { old = JSON.parse(localStorage.getItem(KEY)); } catch (e) { old = null; }
+    db.priceLog = db.priceLog || [];
+    if (!old || !old.shipments) return;
+    const add = (kind, ref, refId, field, a, b) => { if (String(a ?? '') !== String(b ?? '')) db.priceLog.unshift({ at: Date.now(), name: me ? me.name : '', kind, ref, refId, field, old: a, new: b }); };
+    [['shipments', 'Job', 'booking', ['sell', 'buy']], ['invoices', 'Invoice', 'id', ['amount', 'paid', 'due']], ['payables', 'Agent payment', 'id', ['agent', 'amount', 'due', 'status']]].forEach(([t, kind, ref, fields]) => db[t].forEach(o => {
+      const p = old[t].find(x => x.id === o.id);
+      fields.forEach(f => { if (p || (typeof o[f] === 'number' && o[f])) add(kind, o[ref], o.id, f, p && p[f], o[f]); });
+      if (t === 'invoices' && p && JSON.stringify(p.doc) !== JSON.stringify(o.doc)) add(kind, o.id, o.id, 'doc', 'before', 'after');
+    }));
+    add('Invoice settings', 'company', 'company', 'bank', (old.company || {}).bank, db.company.bank);
+  }
 
   /* ═════════════ LIVE backend (Supabase) ═════════════ */
   // [jsKey, column] per table; only these fields are ever sent.
@@ -154,9 +167,13 @@
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { me = null; db = emptyDb(); return; }
     const prof = await must(sb.from('profiles').select('*'));
+    const { data: level } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
     const mine = prof.find(p => p.id === session.user.id);
     if (!mine) { me = null; db = emptyDb(); return; }
     const isStaff = ['admin', 'staff'].includes(mine.role);
+    if (isStaff && (!level || level.currentLevel !== 'aal2')) {   // the database shows staff nothing until they enter their code
+      db = emptyDb(); me = { kind: 'staff', needsCode: true, id: mine.id, name: mine.name, email: mine.email, role: mine.role, mustChange: mine.must_change }; return;
+    }
     const q = t => sb.from(t).select('*');
     const [clients, ships, costs, invoices, payables, approvals, requests, activity, numbering, settings] = await Promise.all([
       must(q('clients')), must(q('shipments').order('eta')), isStaff ? must(q('shipment_costs')) : [],
@@ -275,6 +292,15 @@
       if (!LIVE) demoSave();
     },
 
+    /** Admin only: newest price changes, optionally for one job. */
+    async priceHistory(refId) {
+      if (!LIVE) return (db.priceLog || []).filter(r => !refId || r.refId === refId).slice(0, 50);
+      await saving;
+      let q = sb.from('price_log').select('*').order('id', { ascending: false }).limit(50);
+      if (refId) q = q.eq('ref_id', refId);
+      return (await must(q)).map(r => Object.assign(r, { at: new Date(r.at).getTime() }));
+    },
+
     /** Store a document file for a shipment. byClient: the client uploaded it (resolves their pending request). */
     async uploadDoc(s, type, file, resolve, byClient) {
       if (LIVE) {
@@ -308,6 +334,12 @@
         if (action === 'create_staff') db.staff.push({ id: 'u-' + Date.now(), name: p.name, email, password: pw, role: p.role === 'admin' ? 'admin' : 'staff', title: p.title || '', color: '#00a3c1' });
         else db.users.push({ id: 'c-' + Date.now(), clientId: p.clientId, name: p.name, email, password: pw, role: 'client', access: p.access, status: 'Invited', lastLogin: null, mustChange: true });
         demoSave(); return { tempPassword: pw };
+      }
+      const st = p.userId && p.userId !== me.id && db.staff.find(x => x.id === p.userId);
+      if (st && action === 'reset_staff') { st.password = tempPassword(); demoSave(); return { tempPassword: st.password }; }
+      if (st && action === 'remove_staff') {
+        db.shipments.forEach(s => { if (s.owner === st.id) s.owner = p.to; }); db.clients.forEach(c => { if (c.manager === st.id) c.manager = p.to; });
+        db.staff.splice(db.staff.indexOf(st), 1); DB.log(`${st.name} removed from the team`, `by ${me.name}`, 'red'); return { ok: true };
       }
       if (!u) throw new Error('Login not found.');
       if (action === 'reset_password') { const pw = tempPassword(); u.password = pw; u.mustChange = true; if (u.status !== 'Suspended') u.status = 'Invited'; demoSave(); return { tempPassword: pw }; }
@@ -358,10 +390,25 @@
       location.href = Auth.root() + 'index.html';
     },
     current() { return me; },
+    /** Staff second step. Returns the authenticator to ask for, or a new one to set up ({ setup: { qr, secret, uri } }). */
+    async twoStep() {
+      const { all, totp } = await must(sb.auth.mfa.listFactors());
+      if (totp.length) return { id: totp[0].id };
+      for (const f of all) await must(sb.auth.mfa.unenroll({ factorId: f.id }));   // left over from an unfinished set-up
+      const f = await must(sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Royal Ocean' }));
+      return { id: f.id, setup: { qr: f.totp.qr_code, secret: f.totp.secret, uri: f.totp.uri } };
+    },
+    async enterCode(factorId, code) {
+      const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code });
+      if (error) return { ok: false, error: /invalid|expired/i.test(error.message) ? 'That code didn’t work. Use the newest one in your app.' : error.message };
+      await liveLoad();
+      return me && !me.needsCode ? { ok: true, user: me } : { ok: false, error: 'Please sign in again.' };
+    },
+    async cancelSignIn() { await sb.auth.signOut(); me = null; },
     /** Waits for data, then redirects to the login page unless the user has one of `roles`. */
     async require(roles) {
       await ready;
-      if (!me || !roles.includes(me.role) || me.mustChange) { location.replace(Auth.root() + 'index.html'); throw new Error('redirect'); }
+      if (!me || !roles.includes(me.role) || me.mustChange || me.needsCode) { location.replace(Auth.root() + 'index.html'); throw new Error('redirect'); }
       return me;
     },
     root() { return location.pathname.includes('/admin/') ? '../' : ''; },

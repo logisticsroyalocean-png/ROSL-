@@ -195,12 +195,14 @@
       <div class="f"><label>Documents available to client</label><div class="docs">${DB.DOCS.map(d => `<label class="check" style="font-size:12px;width:48%"><input type="checkbox" name="jdoc" value="${E(d)}" ${s && s.docs.includes(d) ? 'checked' : ''}> ${E(d)}</label>`).join('')}</div></div>
       <div class="f"><label for="j-file">Upload a document for the client</label><div class="row2"><select id="j-ftype">${DB.DOCS.concat(['Invoice', 'Other']).map(d => `<option>${E(d)}</option>`).join('')}</select><input id="j-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.xls,.xlsx,.doc,.docx"></div><small>The client can download it from their dashboard. Upload a new file to replace the old one.</small></div>
       <div class="f"><label for="j-req">Ask the client for a document</label><input id="j-req" placeholder="e.g. Submit Packing List"><small>${s && s.pending.length ? 'Currently waiting for: ' + s.pending.map(E).join(', ') : 'Shows in their “Actions Required”.'}</small></div>
+      ${s && isAdmin ? '<details><summary>Price history</summary><div id="jLog"></div></details>' : ''}
       <div class="actions"><button class="b" type="button" id="jCancel">Cancel</button><button class="b or lg">${s ? 'Save changes' : 'Create job'}</button></div></form>`;
     if (dlg.open) dlg.close(); dlg.className = 'drawer'; dlg.showModal();
     const set = (i, val) => { if (val != null) $(i).value = val; };
     set('j-client', s ? s.clientId : r.clientId); set('j-owner', s ? s.owner : me.id); set('j-pol', s ? s.pol : r.pol || 'PKKHI'); set('j-pod', s ? s.pod : r.pod || 'AEJEA');
     set('j-dir', s ? s.dir : 'EXPORT'); set('j-mode', s ? s.mode : r.mode || 'FCL by Sea'); set('j-stage', s ? s.stage : 0);
     $('jCancel').onclick = close;
+    if (s && isAdmin) priceHistory($('jLog'), s.id);
     $('jf').onsubmit = async e => {
       e.preventDefault();
       const btn = e.target.querySelector('.or'); btn.disabled = true;
@@ -343,8 +345,20 @@
       <article class="card" style="margin-top:12px"><div class="hd"><h3>Agent &amp; carrier payables</h3><button class="b gb" type="button" id="newAp">${I('plus')} New payable</button></div>
       <div class="tbl-wrap"><table><thead><tr><th>Ref</th><th>Agent</th><th>Booking</th><th class="right">Amount</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
       ${D.payables.slice().sort((a, b) => (a.status === 'Paid') - (b.status === 'Paid') || a.due.localeCompare(b.due)).map(p => { const s = DB.shipment(p.shipmentId); return `<tr><td><b>${E(p.id)}</b></td><td>${E(p.agent)}</td><td>${E(s ? s.booking : '')}</td><td class="right num">${UI.money(p.amount)}</td><td>${UI.short(p.due)}</td><td><span class="badge ${p.status === 'Paid' ? 'paid' : p.status === 'Awaiting approval' ? 'requested' : 'sent'}">${E(p.status)}</span></td><td class="right">${p.status !== 'Paid' && isAdmin ? `<button class="b" type="button" data-paid="${E(p.id)}">Mark paid</button>` : ''}</td></tr>`; }).join('')}
-      </tbody></table></div></article>`;
+      </tbody></table></div></article>
+      ${isAdmin ? `<article class="card" style="margin-top:12px"><div class="hd"><h3>Price changes</h3></div><p class="muted" style="margin:-4px 0 12px">Every change to a price, payment or bank detail, and who made it. Only admins see this, and nobody can edit it here.</p><div id="fLog"></div></article>` : ''}`;
     financeForms();
+    if (isAdmin) priceHistory($('fLog'));
+  }
+
+  /* Who changed which price. `jobId` limits it to one job. */
+  const FIELD = { sell: 'Selling price', buy: 'Buying price', amount: 'Amount', paid: 'Received', due: 'Due date', doc: 'Charges or details', bank: 'Bank details', status: 'Status', agent: 'Agent', id: 'Number' };
+  async function priceHistory(el, jobId) {
+    let rows;
+    try { rows = await DB.priceHistory(jobId); } catch (e) { el.innerHTML = '<p class="muted">Couldn’t load the history.</p>'; return; }
+    const val = (r, x) => x == null || x === '' ? '—' : ['sell', 'buy', 'amount', 'paid'].includes(r.field) ? '$' + Number(x).toLocaleString('en-US') : r.field === 'due' ? UI.short(x) : E(x);
+    const what = r => r.field === 'doc' ? 'edited' : r.field === 'bank' ? 'changed' : `${val(r, r.old)} → <b>${val(r, r.new)}</b>`;
+    el.innerHTML = rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>When</th><th>Who</th>${jobId ? '' : '<th>What</th>'}<th>Change</th></tr></thead><tbody>${rows.map(r => `<tr><td>${E(new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td><td>${E(r.name)}</td>${jobId ? '' : `<td>${E(r.kind)}${r.ref === 'company' ? '' : ' ' + E(r.ref)}</td>`}<td>${FIELD[r.field] || E(r.field)}: ${what(r)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No changes yet.</p>';
   }
 
   /* Invoices are billed in PKR but tracked in USD, like jobs and agent payments, at the invoice's own exchange rate. */
@@ -542,12 +556,30 @@
   }
 
   /* ---------- team ---------- */
+  function staffBox(s) {
+    open(`<div class="in"><h2>${E(s.name)}</h2><p class="muted">${E(s.email)}</p>
+      <div class="note"><b>Forgot their password or lost their phone?</b> This gives them a new temporary password and lets them set up two-step sign-in again.</div>
+      <div class="actions"><button class="b" type="button" id="st-reset">Reset login</button></div>
+      <div class="note warn" style="margin-top:14px"><b>Left the company?</b> Removing the login stops their access straight away. Their name stays in the price history.</div>
+      <div class="f"><label for="st-to">Give their jobs and clients to</label><select id="st-to">${D.staff.filter(x => x.id !== s.id).map(x => `<option value="${E(x.id)}" ${x.id === me.id ? 'selected' : ''}>${E(x.name)}</option>`).join('')}</select></div>
+      <label class="check"><input type="checkbox" id="st-sure"> Yes, remove ${E(s.name)}</label>
+      <div class="actions"><button class="b danger" type="button" id="st-del" disabled>Remove login</button></div></div>`);
+    $('st-sure').onchange = e => $('st-del').disabled = !e.target.checked;
+    const run = (b, action, p, done) => b.onclick = async () => { b.disabled = true; try { const r = await DB.userAdmin(action, Object.assign({ userId: s.id }, p())); done(r); route(); } catch (err) { b.disabled = false; UI.toast(err.message); } };
+    run($('st-reset'), 'reset_staff', () => ({}), r => staffLogin(s, r.tempPassword));
+    run($('st-del'), 'remove_staff', () => ({ to: $('st-to').value }), () => { close(); UI.toast(`${s.name} no longer has access.`); });
+  }
+  const staffLogin = (p, pw) => open(`<div class="in"><h2>Login ready for ${E(p.name)}</h2><div class="note warn">Copy this now — it is not shown again.</div><div class="secret">Sign in: ${E(portalUrl())}?staff
+Email: ${E(p.email)}
+Temporary password: ${E(pw)}</div></div>`);
+
   function team() {
     view.innerHTML = `<article class="card"><div class="hd"><h3>Team &amp; roles</h3>${isAdmin ? `<button class="b gb" type="button" id="newStaff">${I('plus')} Add team member</button>` : ''}</div>
-      <div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th class="right">Open jobs</th><th>Clients managed</th></tr></thead><tbody>
-      ${D.staff.map(s => `<tr><td>${ava(s.id)}<small style="margin-left:30px">${E(s.title)}</small></td><td>${E(s.email)}</td><td><span class="badge ${s.role === 'admin' ? 'quoted' : 'done'}">${s.role === 'admin' ? 'Admin' : 'Staff'}</span></td><td class="right">${active().filter(x => x.owner === s.id).length}</td><td>${D.clients.filter(c => c.manager === s.id).map(c => E(c.company)).join(', ') || '—'}</td></tr>`).join('')}
+      <div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th class="right">Open jobs</th><th>Clients managed</th>${isAdmin ? '<th></th>' : ''}</tr></thead><tbody>
+      ${D.staff.map(s => `<tr><td>${ava(s.id)}<small style="margin-left:30px">${E(s.title)}</small></td><td>${E(s.email)}</td><td><span class="badge ${s.role === 'admin' ? 'quoted' : 'done'}">${s.role === 'admin' ? 'Admin' : 'Staff'}</span></td><td class="right">${active().filter(x => x.owner === s.id).length}</td><td>${D.clients.filter(c => c.manager === s.id).map(c => E(c.company)).join(', ') || '—'}</td>${isAdmin ? `<td class="right">${s.id === me.id ? '' : `<button class="b" type="button" data-staff="${E(s.id)}">Manage</button>`}</td>` : ''}</tr>`).join('')}
       </tbody></table></div>
-      <div class="cols cols2"><div class="note"><b>Staff</b> can manage jobs, documents, booking requests and create client logins.</div><div class="note warn"><b>Admin</b> can also approve quotes and payments, record agent payments, and suspend or delete client logins.</div></div></article>`;
+      <div class="cols cols2"><div class="note"><b>Staff</b> can manage jobs, documents, booking requests and create client logins.</div><div class="note warn"><b>Admin</b> can also approve quotes and payments, record agent payments, and suspend or delete client logins, and reset or remove staff logins.</div></div></article>`;
+    view.querySelectorAll('[data-staff]').forEach(b => b.onclick = () => staffBox(DB.staff(b.dataset.staff)));
     if (isAdmin) $('newStaff').onclick = () => {
       open(`<form id="sf"><h2>Add team member</h2>
         <div class="row2"><div class="f"><label for="s-name">Name</label><input id="s-name" required></div><div class="f"><label for="s-email">Work email</label><input id="s-email" type="email" required placeholder="name@royalosl.com"></div></div>
@@ -558,9 +590,7 @@
         const p = { name: $('s-name').value.trim(), email: $('s-email').value.trim().toLowerCase(), title: $('s-title').value.trim(), role: $('s-role').value };
         try {
           const r = await DB.userAdmin('create_staff', p);
-          open(`<div class="in"><h2>Login ready for ${E(p.name)}</h2><div class="note warn">Copy this now — it is not shown again.</div><div class="secret">Sign in: ${E(portalUrl())}?staff
-Email: ${E(p.email)}
-Temporary password: ${E(r.tempPassword)}</div></div>`);
+          staffLogin(p, r.tempPassword);
           route();
         } catch (err) { UI.toast(err.message); }
       };
