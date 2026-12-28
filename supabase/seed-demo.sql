@@ -36,8 +36,8 @@ begin
     ('AP-309', 'Seaway Freight (Mombasa)', 'demo-s4', 2950, current_date + 7, 'Scheduled')
   on conflict (id) do nothing;
 
-  insert into public.approvals (id, title, detail) values
-    ('demo-a1', 'Agent payment $4,200 — Gulf Star Shipping', 'Booking #2482 · release before arrival')
+  insert into public.approvals (id, ref, title, detail) values
+    ('demo-a1', 'AP-311', 'Agent payment $4,200 — Gulf Star Shipping', 'Booking #2482 · release before arrival')
   on conflict (id) do nothing;
 end $$;
 

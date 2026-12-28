@@ -31,6 +31,22 @@
   const active = () => D.shipments.filter(s => s.stage < 6);
   const bal = v => v.amount - v.paid;
   const overdue = v => bal(v) > 0 && UI.days(v.due) < 0;
+  /* Cash over the next 14 days. Overdue client money is left out until it arrives, overdue agent
+     payments count as due today, and `low` is the most Royal Ocean has to cover from its own cash. */
+  const HORIZON = 14;
+  function cash() {
+    const moves = D.invoices.filter(v => bal(v) > 0 && !overdue(v) && UI.days(v.due) <= HORIZON)
+      .map(v => ({ due: v.due, name: company(v.clientId), ref: v.id, amt: bal(v) }))
+      .concat(D.payables.filter(p => p.status !== 'Paid' && UI.days(p.due) <= HORIZON)
+        .map(p => ({ due: p.due < today() ? today() : p.due, late: p.due < today(), name: p.agent, ref: p.id, amt: -p.amount })))
+      .sort((a, b) => a.due.localeCompare(b.due) || a.amt - b.amt);
+    let run = 0, low = 0, lowDay = null;
+    moves.forEach(m => { run += m.amt; m.run = run; if (run < low) { low = run; lowDay = m.due; } });
+    const sum = f => moves.filter(f).reduce((n, m) => n + Math.abs(m.amt), 0);
+    return { moves, inn: sum(m => m.amt > 0), out: sum(m => m.amt < 0), outCount: moves.filter(m => m.amt < 0).length, net: run, low, lowDay,
+      late: D.invoices.filter(overdue).reduce((n, v) => n + bal(v), 0) };
+  }
+  const signed = n => (n < 0 ? '−' : '+') + UI.money(Math.abs(n));
   const attention = s => s.delayed || (s.pending || []).length > 0 || s.buy > s.sell;
 
   const SECTIONS = [
@@ -46,15 +62,14 @@
   let donutDir = 'IMPORT', topQ = '';
   function tops() {
     const recv = D.invoices.reduce((n, v) => n + bal(v), 0), od = D.invoices.filter(overdue).reduce((n, v) => n + bal(v), 0);
-    const pay14 = D.payables.filter(p => p.status !== 'Paid' && UI.days(p.due) <= 14), payTotal = pay14.reduce((n, p) => n + p.amount, 0);
-    const inn = D.invoices.filter(v => bal(v) > 0 && UI.days(v.due) <= 14).reduce((n, v) => n + bal(v), 0), net = inn - payTotal;
+    const K = cash(), net = K.net;
     const margin = active().reduce((n, s) => n + s.sell - s.buy, 0), sell = active().reduce((n, s) => n + s.sell, 0);
     const att = active().filter(attention);
     $('kToday').innerHTML = `<div class="hd"><h3><span class="live"></span>Today at Royal Ocean</h3><a class="link" href="#jobs">Manage</a></div>
       <div class="tiles">
         <a class="tile" href="#jobs"><small>Open jobs</small><b class="num">${active().length}</b><em class="${att.length ? 'warn' : 'up'}">${att.length} need attention</em></a>
         <a class="tile" href="#finance"><small>Receivables</small><b class="num">${UI.money(recv)}</b><em class="${od ? 'down' : 'up'}">${od ? UI.money(od) + ' overdue' : 'Nothing overdue'}</em></a>
-        <a class="tile" href="#finance"><small>Agents · 14 days</small><b class="num">${UI.money(payTotal)}</b><em class="warn">${pay14.length} payment(s)</em></a>
+        <a class="tile" href="#finance"><small>Agents · 14 days</small><b class="num">${UI.money(K.out)}</b><em class="warn">${K.outCount} payment${K.outCount === 1 ? '' : 's'}</em></a>
         <div class="tile"><small>Margin · open jobs</small><b class="num">${UI.money(margin)}</b><em class="${margin >= 0 ? 'up' : 'down'}">${sell ? (margin / sell * 100).toFixed(1) : 0}% of revenue</em></div>
       </div>
       <div class="net ${net < 0 ? 'neg' : ''}"><span>${net < 0 ? 'Cash gap' : 'Net cash in'} · 14 days</span><span class="num">${net < 0 ? '−' : '+'}${UI.money(Math.abs(net))}</span></div>`;
@@ -107,35 +122,32 @@
 
   /* ---------- overview ---------- */
   function overview() {
-    const recv = D.invoices.reduce((n, v) => n + bal(v), 0), od = D.invoices.filter(overdue).reduce((n, v) => n + bal(v), 0);
-    const pay14 = D.payables.filter(p => p.status !== 'Paid' && UI.days(p.due) <= 14);
-    const payTotal = pay14.reduce((n, p) => n + p.amount, 0);
-    const inn = D.invoices.filter(v => bal(v) > 0 && UI.days(v.due) <= 14).reduce((n, v) => n + bal(v), 0);
-    const margin = active().reduce((n, s) => n + s.sell - s.buy, 0), sell = active().reduce((n, s) => n + s.sell, 0);
-    const max = Math.max(inn, payTotal, 1), net = inn - payTotal;
+    const K = cash(), max = Math.max(K.inn, K.out, 1);
     const att = active().filter(attention);
-    const appr = D.approvals.filter(a => a.status === 'Pending');
     const newReq = D.requests.filter(r => r.status === 'Requested');
     view.innerHTML = `<div class="sec"><h2>Overview</h2><a class="b gb" href="#jobs">${I('shipbox')} All jobs</a></div>
       <div class="cols">
+        <div class="colstack">
         <article class="card"><div class="hd"><h3>Jobs needing attention</h3><a class="link" href="#jobs">All jobs →</a></div>
           <div class="tbl-wrap"><table><thead><tr><th>Job</th><th>Client</th><th>Route</th><th>Owner</th><th>Issue</th><th>Status</th></tr></thead><tbody>
           ${att.map(s => `<tr class="click" data-job="${E(s.id)}"><td><b>#${E(s.booking)}</b><small>${s.dir}</small></td><td>${E(company(s.clientId))}</td><td>${E(s.pol.slice(2))} → ${E(s.pod.slice(2))}</td><td>${ava(s.owner)}</td><td>${[s.delayed ? 'Delayed' : '', (s.pending || []).length ? 'Waiting on client docs' : '', s.buy > s.sell ? 'Loss-making' : ''].filter(Boolean).join(' · ')}</td><td><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nothing needs attention right now.</td></tr>'}
           </tbody></table></div></article>
-        <article class="card cash"><div class="hd"><h3>Cash position · next 14 days</h3></div>
-          <div class="line">Expected from clients <b class="num">${UI.money(inn)}</b></div><div class="bar"><i style="width:${inn / max * 100}%;background:var(--green)"></i></div>
-          <div class="line">Due to agents &amp; carriers <b class="num">${UI.money(payTotal)}</b></div><div class="bar"><i style="width:${payTotal / max * 100}%;background:var(--red)"></i></div>
-          <div class="net ${net < 0 ? 'neg' : ''}"><span>${net < 0 ? 'Cash gap' : 'Net cash in'}</span><span class="num">${net < 0 ? '−' : '+'}${UI.money(Math.abs(net))}</span></div>
-          <h3 style="margin:16px 0 6px;font-size:13px">Overdue clients</h3>
-          ${D.invoices.filter(overdue).map(v => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0"><div style="flex:1"><b style="font-weight:500">${E(company(v.clientId))}</b><small style="display:block;color:var(--red)">${E(v.id)} · overdue ${-UI.days(v.due)} days</small></div><b class="num">${UI.money(bal(v))}</b><button class="b" type="button" data-remind="${E(v.id)}">Remind</button></div>`).join('') || '<p class="muted">None 👍</p>'}
-        </article>
-      </div>
-      <div class="cols cols2">
         <article class="card"><div class="hd"><h3>New booking requests</h3><a class="link" href="#requests">All requests →</a></div>
           ${newReq.map(r => `<div class="ap"><b>${E(company(r.clientId))}</b><small>${E(DB.port(r.pol).name)} → ${E(DB.port(r.pod).name)} · ${E(r.type)} × ${E(r.qty)} · ready ${UI.short(r.ready)}</small><div class="btns"><a class="b" href="#requests">Open</a></div></div>`).join('') || '<p class="muted">No new requests.</p>'}
         </article>
         <article class="card feed"><div class="hd"><h3>Client portal activity</h3><span class="live"></span></div>
           ${D.activity.slice(0, 6).map(a => `<div class="it"><i style="background:var(--${{ green: 'green', blue: 'blue', orange: 'orange', red: 'red' }[a.c] || 'blue'})"></i><div><b>${E(a.t)}</b><small>${E(a.d)} · ${UI.ago(a.at)}</small></div></div>`).join('')}
+        </article>
+        </div>
+        <article class="card cash"><div class="hd"><h3>Cash position · next 14 days</h3></div>
+          <div class="line">Expected from clients <b class="num">${UI.money(K.inn)}</b></div><div class="bar"><i style="width:${K.inn / max * 100}%;background:var(--green)"></i></div>
+          <div class="line">Due to agents &amp; carriers <b class="num">${UI.money(K.out)}</b></div><div class="bar"><i style="width:${K.out / max * 100}%;background:var(--red)"></i></div>
+          <div class="net ${K.low < 0 ? 'neg' : ''}"><span>${K.low < 0 ? `Cash needed by ${UI.short(K.lowDay)}` : 'Client money covers every payment'}</span><span class="num">${K.low < 0 ? UI.money(-K.low) : signed(K.net)}</span></div>
+          ${K.late ? `<p class="muted cashnote">${UI.money(K.late)} overdue from clients is not counted until it arrives.</p>` : ''}
+          <h3 style="margin:16px 0 2px;font-size:13px">Day by day</h3>
+          <ul class="flow">${K.moves.map(m => `<li><span>${UI.short(m.due)}</span><span>${E(m.name)}<small>${E(m.ref)}${m.late ? ' · payment overdue' : ''}</small></span><span class="num"><b>${signed(m.amt)}</b><small class="${m.run < 0 ? 'neg' : ''}">running ${signed(m.run)}</small></span></li>`).join('') || '<li class="muted">Nothing due in the next 14 days.</li>'}</ul>
+          <h3 style="margin:16px 0 6px;font-size:13px">Overdue clients</h3>
+          ${D.invoices.filter(overdue).map(v => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0"><div style="flex:1"><b style="font-weight:500">${E(company(v.clientId))}</b><small style="display:block;color:var(--red)">${E(v.id)} · overdue ${-UI.days(v.due)} days</small></div><b class="num">${UI.money(bal(v))}</b><button class="b" type="button" data-remind="${E(v.id)}">Remind</button></div>`).join('') || '<p class="muted">None 👍</p>'}
         </article>
       </div>`;
   }
@@ -323,7 +335,7 @@
 
   /* ---------- finance ---------- */
   function finance() {
-    const inv = D.invoices.slice().sort((a, b) => a.due.localeCompare(b.due));
+    const inv = D.invoices.slice().sort((a, b) => (bal(a) <= 0) - (bal(b) <= 0) || a.due.localeCompare(b.due));
     view.innerHTML = `<article class="card"><div class="hd"><h3>Client receivables</h3><button class="b gb" type="button" id="newInv">${I('plus')} New invoice</button></div>
       <div class="tbl-wrap"><table><thead><tr><th>Invoice</th><th>Client</th><th>Booking</th><th class="right">Amount</th><th class="right">Received</th><th class="right">Balance</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
       ${inv.map(v => { const s = DB.shipment(v.shipmentId), b = bal(v), st = b <= 0 ? ['paid', 'Paid'] : overdue(v) ? ['overdue', `Overdue ${-UI.days(v.due)}d`] : v.paid ? ['due', 'Advance paid'] : ['due', 'Unpaid'];
@@ -331,9 +343,37 @@
       </tbody></table></div></article>
       <article class="card" style="margin-top:12px"><div class="hd"><h3>Agent &amp; carrier payables</h3><button class="b gb" type="button" id="newAp">${I('plus')} New payable</button></div>
       <div class="tbl-wrap"><table><thead><tr><th>Ref</th><th>Agent</th><th>Booking</th><th class="right">Amount</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
-      ${D.payables.slice().sort((a, b) => a.due.localeCompare(b.due)).map(p => { const s = DB.shipment(p.shipmentId); return `<tr><td><b>${E(p.id)}</b></td><td>${E(p.agent)}</td><td>#${E(s ? s.booking : '')}</td><td class="right num">${UI.money(p.amount)}</td><td>${UI.short(p.due)}</td><td><span class="badge ${p.status === 'Paid' ? 'paid' : p.status === 'Awaiting approval' ? 'requested' : 'sent'}">${E(p.status)}</span></td><td class="right">${p.status !== 'Paid' && isAdmin ? `<button class="b" type="button" data-paid="${E(p.id)}">Mark paid</button>` : ''}</td></tr>`; }).join('')}
+      ${D.payables.slice().sort((a, b) => (a.status === 'Paid') - (b.status === 'Paid') || a.due.localeCompare(b.due)).map(p => { const s = DB.shipment(p.shipmentId); return `<tr><td><b>${E(p.id)}</b></td><td>${E(p.agent)}</td><td>#${E(s ? s.booking : '')}</td><td class="right num">${UI.money(p.amount)}</td><td>${UI.short(p.due)}</td><td><span class="badge ${p.status === 'Paid' ? 'paid' : p.status === 'Awaiting approval' ? 'requested' : 'sent'}">${E(p.status)}</span></td><td class="right">${p.status !== 'Paid' && isAdmin ? `<button class="b" type="button" data-paid="${E(p.id)}">Mark paid</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div></article>`;
     financeForms();
+  }
+
+  /* The portal can't send messages itself, so staff send the reminder from their own WhatsApp or email. */
+  function remindBox(v) {
+    const s = DB.shipment(v.shipmentId), late = overdue(v);
+    const msg = `Dear ${company(v.clientId)} team,\n\nA reminder that ${UI.money(bal(v))} is ${late ? 'overdue' : 'due'} on invoice ${v.id}${s ? ` (booking #${s.booking})` : ''}. The due date ${late ? 'was' : 'is'} ${UI.short(v.due)}.\n\nPlease share the payment confirmation once it is sent.\n\nThank you,\n${me.name}\nRoyal Ocean Shipping & Logistics`;
+    open(`<div class="in"><h2>Remind ${E(company(v.clientId))}</h2><p class="muted">${E(v.id)} · ${UI.money(bal(v))} · ${late ? `${-UI.days(v.due)} days overdue` : 'due ' + UI.short(v.due)}</p>
+      <div class="f"><label for="rm-msg">Message</label><textarea id="rm-msg" rows="10">${E(msg)}</textarea></div>
+      <div class="actions"><button class="b" type="button" id="rm-copy">Copy message</button><a class="b or lg" id="rm-wa" target="_blank" rel="noopener">Open in WhatsApp</a></div></div>`);
+    const link = () => { $('rm-wa').href = 'https://wa.me/?text=' + encodeURIComponent($('rm-msg').value); };
+    link(); $('rm-msg').oninput = link;
+    const note = () => DB.log('Payment reminder prepared', `${company(v.clientId)} · ${v.id}`, 'orange');
+    $('rm-wa').addEventListener('click', note);
+    $('rm-copy').onclick = () => navigator.clipboard.writeText($('rm-msg').value).then(() => { note(); UI.toast('Copied. Paste it to the client.'); }, () => UI.toast('Select the text and copy it manually.'));
+  }
+
+  function payBox(p) {
+    const s = DB.shipment(p.shipmentId), inv = D.invoices.filter(v => s && v.shipmentId === s.id), owed = inv.reduce((n, v) => n + bal(v), 0), got = inv.reduce((n, v) => n + v.paid, 0);
+    open(`<div class="in"><h2>Mark ${UI.money(p.amount)} as paid?</h2><p class="muted">${E(p.agent)} · ${E(p.id)} · due ${UI.short(p.due)}</p>
+      ${p.status === 'Awaiting approval' ? '<div class="note warn">This payment is still waiting for approval. Marking it paid also approves it.</div>' : ''}
+      ${inv.length ? `<div class="note">Booking #${E(s.booking)}: the client has paid <b>${UI.money(got)}</b> and still owes <b>${UI.money(owed)}</b>.</div>` : ''}
+      <div class="actions"><button class="b" type="button" id="py-no">Cancel</button><button class="b or lg" type="button" id="py-yes">Mark as paid</button></div></div>`);
+    $('py-no').onclick = close;
+    $('py-yes').onclick = () => {
+      p.status = 'Paid';
+      D.approvals.filter(a => a.ref === p.id && a.status === 'Pending').forEach(a => { a.status = 'Approved'; });
+      DB.log(`Agent paid ${UI.money(p.amount)}`, p.agent, 'green'); close(); UI.toast('Payment recorded.'); route();
+    };
   }
 
   function financeForms() {
@@ -401,11 +441,19 @@ Temporary password: ${E(r.tempPassword)}</div></div>`);
     DB.save();
     const k = (location.hash || '#overview').slice(1);
     const fn = { overview, jobs, requests, clients, finance, team }[k] || overview;
-    nav(fn === overview ? 'overview' : k);
+    const cur = fn === overview ? 'overview' : k;
+    document.body.dataset.view = cur;
+    nav(cur);
     tops();
     fn();
   }
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => { route(); if (matchMedia('(max-width:640px)').matches) scrollTo(0, 0); });
+
+  /* On phones each table row is shown as a card, so every cell carries its column name. */
+  const labelCells = () => view.querySelectorAll('tbody td:not([data-l]):not([colspan])').forEach(td => {
+    td.dataset.l = td.closest('table').tHead.rows[0].cells[td.cellIndex].textContent;
+  });
+  new MutationObserver(labelCells).observe(view, { childList: true, subtree: true });
 
   document.addEventListener('click', e => {
     const row = e.target.closest('[data-job]');
@@ -413,12 +461,12 @@ Temporary password: ${E(r.tempPassword)}</div></div>`);
     const t = e.target.closest('button'); if (!t) return;
     const d = t.dataset;
     if (d.open) return jobForm(d.open);
-    if (d.appr) { const a = D.approvals.find(x => x.id === d.appr); a.status = d.v; if (d.v === 'Approved' && a.title.startsWith('Agent payment')) { const p = D.payables.find(x => x.id === a.ref && x.status === 'Awaiting approval') || D.payables.find(x => x.status === 'Awaiting approval'); if (p) p.status = 'Scheduled'; } DB.log(`${d.v}: ${a.title}`, `by ${me.name}`, d.v === 'Approved' ? 'green' : 'red'); UI.toast(d.v + '.'); route(); }
-    else if (d.remind) { const v = D.invoices.find(x => x.id === d.remind); DB.log(`Payment reminder sent`, `${company(v.clientId)} · ${v.id}`, 'orange'); UI.toast(`Reminder sent to ${company(v.clientId)}.`); }
+    if (d.appr) { const a = D.approvals.find(x => x.id === d.appr); a.status = d.v; if (d.v === 'Approved' && a.title.startsWith('Agent payment')) { const p = D.payables.find(x => x.id === a.ref && x.status === 'Awaiting approval'); if (p) p.status = 'Scheduled'; } DB.log(`${d.v}: ${a.title}`, `by ${me.name}`, d.v === 'Approved' ? 'green' : 'red'); UI.toast(d.v + '.'); route(); }
+    else if (d.remind) remindBox(D.invoices.find(x => x.id === d.remind));
     else if (d.rq) { const r = D.requests.find(x => x.id === d.rq); r.status = d.v; UI.toast(`Request ${d.v.toLowerCase()}.`); route(); }
     else if (d.convert) { jobForm(null, D.requests.find(x => x.id === d.convert)); }
     else if (d.user) manageUser(d.user);
-    else if (d.paid) { const p = D.payables.find(x => x.id === d.paid); p.status = 'Paid'; DB.log(`Agent paid ${UI.money(p.amount)}`, p.agent, 'green'); route(); }
+    else if (d.paid) payBox(D.payables.find(x => x.id === d.paid));
     else if (d.recv) {
       const v = D.invoices.find(x => x.id === d.recv);
       open(`<form id="rf"><h2>Record payment · ${E(v.id)}</h2><p class="muted">${E(company(v.clientId))} · balance ${UI.money(bal(v))}</p><div class="f"><label for="r-amt">Amount received $</label><input id="r-amt" type="number" min="1" max="${bal(v)}" value="${bal(v)}" required></div><div class="actions"><button class="b" type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="b or lg">Save</button></div></form>`);

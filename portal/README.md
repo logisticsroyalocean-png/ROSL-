@@ -9,7 +9,7 @@
 The portal has two modes, set by `portal/js/config.js`:
 
 - **Demo mode** (config empty): sample data kept in each browser. Good for trying it out, **not secure**.
-  Demo logins: client `demo@client.com` / `client123`, admin `mujtaba@royalosl.com` / `admin123`, staff `raahim@royalosl.com` / `staff123`.
+  Demo logins: client `demo@client.com` / `client123`, admin `mujtaba@royalosl.com` / `admin123`, staff `operations@demo.com` / `staff123`.
 - **Live mode** (config filled in): real logins and data on your Supabase project.
 
 ---
@@ -55,7 +55,7 @@ This runs on Supabase's server and is what creates client logins, resets passwor
 3. Publish the website. Go to `royalosl.com/portal`, choose **Royal Ocean staff**, sign in with your admin login.
 
 ### 7. Start using it
-- **Team & Roles → Add team member** creates logins for Wadood, Raahim and Asad.
+- **Team & Roles → Add team member** creates a login for each member of staff.
 - **Clients & Portal Access → New client company**, then **Create client login**. Copy the message it shows (link + email + temporary password) and send it to the client by email. They set their own password on first sign-in.
 - **Jobs & Shipments → New job** adds a shipment. Upload the B/L, invoice and other PDFs in the job; the client downloads them from their dashboard.
 - **Finance → New invoice** and **New payable** record money in and out.

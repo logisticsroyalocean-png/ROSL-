@@ -7,7 +7,7 @@
  *           trying the portal only. Used while js/config.js is empty.
  */
 (function () {
-  const KEY = 'rosl.portal.v1';
+  const KEY = 'rosl.portal.v2';
   const SESSION = 'rosl.portal.session';
   const DAY = 864e5;
   const iso = n => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
@@ -26,9 +26,9 @@
   function seed() {
     const staff = [
       { id: 'u-mj', name: 'Mujtaba', email: 'mujtaba@royalosl.com', password: 'admin123', role: 'admin', title: 'Managing Director', color: '#ff880e' },
-      { id: 'u-wd', name: 'Wadood', email: 'wadood@royalosl.com', password: 'staff123', role: 'staff', title: 'Pricing & Overseas', color: '#4d6dd6' },
-      { id: 'u-rh', name: 'Raahim', email: 'raahim@royalosl.com', password: 'staff123', role: 'staff', title: 'Commercial Ops', color: '#6b47c7' },
-      { id: 'u-as', name: 'Asad', email: 'asad@royalosl.com', password: 'staff123', role: 'staff', title: 'Brand & Positioning', color: '#1e8e5a' }
+      { id: 'u-wd', name: 'Pricing', email: 'pricing@demo.com', password: 'staff123', role: 'staff', title: 'Rates & overseas agents', color: '#4d6dd6' },
+      { id: 'u-rh', name: 'Operations', email: 'operations@demo.com', password: 'staff123', role: 'staff', title: 'Shipments & clients', color: '#6b47c7' },
+      { id: 'u-as', name: 'Accounts', email: 'accounts@demo.com', password: 'staff123', role: 'staff', title: 'Invoices & payments', color: '#1e8e5a' }
     ];
     const clients = [
       { id: '5732', company: 'Al-Noor Textiles', status: 'Active', manager: 'u-rh', terms: '50% advance · balance on arrival' },
@@ -63,7 +63,7 @@
       { id: 'INV-1121', clientId: '5732', shipmentId: 's4', amount: 18100, paid: 18100, due: iso(-30), issued: iso(-58) },
       { id: 'INV-1138', clientId: '5734', shipmentId: 's7', amount: 3470, paid: 0, due: iso(-9), issued: iso(-20) },
       { id: 'INV-1140', clientId: '5733', shipmentId: 's6', amount: 7600, paid: 3800, due: iso(6), issued: iso(-8) },
-      { id: 'INV-1109', clientId: '5736', shipmentId: 's8', amount: 7900, paid: 0, due: iso(-21), issued: iso(-45) }
+      { id: 'INV-1109', clientId: '5736', shipmentId: 's8', amount: 3900, paid: 0, due: iso(-21), issued: iso(-45) }
     ];
     const payables = [
       { id: 'AP-311', agent: 'Gulf Star Shipping (Dubai)', shipmentId: 's1', amount: 4200, due: iso(4), status: 'Awaiting approval' },
@@ -72,9 +72,9 @@
       { id: 'AP-301', agent: 'Euro Cargo Line (UK)', shipmentId: 's2', amount: 8100, due: iso(14), status: 'Scheduled' }
     ];
     const approvals = [
-      { id: 'a1', title: 'Quote Q-3391 below 10% margin', detail: 'Wadood · Sindh Rice Co. · 2 × 40ft PQM → JED · 7.2% margin', status: 'Pending' },
-      { id: 'a2', title: 'Agent payment $4,200 — Gulf Star Shipping', detail: 'Raahim · Booking #2482 · release before arrival', status: 'Pending' },
-      { id: 'a3', title: 'Credit terms for Gulf Trade FZE', detail: 'Raahim · 30-day balance on ~$18k/month', status: 'Pending' }
+      { id: 'a1', title: 'Quote Q-3391 below 10% margin', detail: 'Pricing · Sindh Rice Co. · 2 × 40ft PQM → JED · 7.2% margin', status: 'Pending' },
+      { id: 'a2', ref: 'AP-311', title: 'Agent payment $4,200 — Gulf Star Shipping', detail: 'Operations · Booking #2482 · release before arrival', status: 'Pending' },
+      { id: 'a3', title: 'Credit terms for Gulf Trade FZE', detail: 'Operations · 30-day balance on ~$18k/month', status: 'Pending' }
     ];
     const requests = [
       { id: 'r1', clientId: '5732', from: 's5', pol: 'PKKHI', pod: 'BEANR', type: '12 CBM', qty: 1, mode: 'LCL by Sea', ready: iso(12), notes: 'Same cargo as last time', status: 'Quoted', created: iso(-2) }
