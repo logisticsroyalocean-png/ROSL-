@@ -331,8 +331,20 @@ alter table public.activity       enable row level security;
 alter table public.numbering      enable row level security;
 alter table public.settings       enable row level security;
 alter table public.price_log      enable row level security;
-revoke all on all tables in schema public from anon;
-revoke insert, update, delete, truncate on public.price_log from authenticated;
+
+-- What each kind of visitor may attempt; the policies below then decide which rows.
+-- Written out because newer Supabase projects grant nothing on new tables by default.
+revoke all on all tables in schema public from anon, authenticated;
+grant select on all tables in schema public to authenticated;
+grant insert, update on public.clients, public.shipments, public.shipment_costs, public.invoices, public.settings,
+  public.payables, public.approvals, public.requests to authenticated;
+grant update on public.numbering to authenticated;
+grant insert on public.activity to authenticated;
+grant delete on public.shipments, public.shipment_costs to authenticated;
+grant usage on sequence public.activity_id_seq to authenticated;
+-- the manage-users function
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage on all sequences in schema public to service_role;
 
 do $$ declare r record; begin
   for r in select policyname, tablename from pg_policies where schemaname = 'public' loop
