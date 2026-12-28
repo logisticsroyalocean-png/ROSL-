@@ -6,7 +6,7 @@
 --   admin  : everything, incl. approvals, agent payments, suspending client logins
 --   staff  : all jobs, clients, requests, invoices; cannot approve or pay agents
 --   client : only rows of their own company; "tracking" users see no invoices;
---            never see buying costs (kept in shipment_costs, staff-only)
+--            or invoice files; clients never see job prices (kept in shipment_costs, staff-only)
 
 create extension if not exists pgcrypto;
 
@@ -56,17 +56,26 @@ create table if not exists public.shipments (
   vessel    text default '',
   container text default '',
   owner     uuid references public.profiles(id) on delete set null,
-  sell      numeric(12,2) not null default 0,       -- what the client pays (client may see)
   docs      text[] not null default '{}',           -- document types available
   pending   text[] not null default '{}',           -- documents requested from the client
   created_at timestamptz not null default now()
 );
 
--- buying cost lives apart so clients can never read it
+-- job prices live apart so clients can never read them; clients see what they owe in invoices
 create table if not exists public.shipment_costs (
   shipment_id text primary key references public.shipments(id) on delete cascade,
-  buy numeric(12,2) not null default 0
+  sell numeric(12,2) not null default 0,             -- what the client pays
+  buy  numeric(12,2) not null default 0              -- agent + carrier cost
 );
+-- Databases created before the selling price moved here: copy it across, then drop the old column.
+alter table public.shipment_costs add column if not exists sell numeric(12,2) not null default 0;
+do $$ begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'shipments' and column_name = 'sell') then
+    insert into public.shipment_costs (shipment_id, sell) select id, sell from public.shipments
+      on conflict (shipment_id) do update set sell = excluded.sell;
+    alter table public.shipments drop column sell;
+  end if;
+end $$;
 
 create table if not exists public.invoices (
   id          text primary key,
@@ -272,7 +281,8 @@ create policy activity_read on public.activity for select to authenticated using
 create policy activity_ins  on public.activity for insert to authenticated with check (actor = auth.uid() and length(t) <= 200 and length(d) <= 300);
 
 -- ───────────────────── document storage ─────────────────────
--- Private bucket. Files live at  <client_id>/<booking>/<file>
+-- Private bucket. Files live at  <client_id>/<booking>/<type>__<time>__<name>
+-- where <type> is written by store.js, e.g. Packing-List or Invoice.
 insert into storage.buckets (id, name, public) values ('documents', 'documents', false)
   on conflict (id) do nothing;
 
@@ -280,9 +290,15 @@ drop policy if exists docs_read on storage.objects;
 drop policy if exists docs_write on storage.objects;
 drop policy if exists docs_delete on storage.objects;
 create policy docs_read on storage.objects for select to authenticated
-  using (bucket_id = 'documents' and (public.is_staff() or (storage.foldername(name))[1] = public.my_client_id()));
+  using (bucket_id = 'documents' and (public.is_staff() or ((storage.foldername(name))[1] = public.my_client_id()
+    -- "tracking" logins see no prices: only these shipping documents (DOCS in store.js) and files they uploaded
+    and (public.my_access() in ('full','finance') or owner_id = auth.uid()::text
+      or split_part(storage.filename(name), '__', 1) in
+        ('Booking-Confirmation','B-L-Draft','OBL-Scan','Packing-List','Commercial-Invoice','Certificate-of-Origin')))));
 create policy docs_write on storage.objects for insert to authenticated
   with check (bucket_id = 'documents' and (public.is_staff()
-    or ((storage.foldername(name))[1] = public.my_client_id() and public.my_access() <> 'finance')));
+    or ((storage.foldername(name))[1] = public.my_client_id() and public.my_access() <> 'finance'
+      -- only Royal Ocean issues invoices
+      and split_part(storage.filename(name), '__', 1) <> 'Invoice')));
 create policy docs_delete on storage.objects for delete to authenticated
   using (bucket_id = 'documents' and public.is_staff());

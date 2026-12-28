@@ -66,11 +66,11 @@ This runs on Supabase's server and is what creates client logins, resets passwor
 
 | | Client (full) | Client (tracking) | Client (finance) | Staff | Admin |
 |---|---|---|---|---|---|
-| See own company's shipments & documents | ✓ | ✓ | ✓ | all | all |
+| See own company's shipments & shipping documents | ✓ | ✓ | ✓ | all | all |
 | Upload documents | ✓ | ✓ | – | ✓ | ✓ |
-| See invoices | ✓ | – | ✓ | all | all |
+| See invoices, including invoice files | ✓ | – | ✓ | all | all |
 | Send booking requests | ✓ | – | – | ✓ | ✓ |
-| See buying costs, agent payables, approvals | – | – | – | ✓ | ✓ |
+| See job prices, buying costs, agent payables, approvals | – | – | – | ✓ | ✓ |
 | Create jobs, invoices, client logins | – | – | – | ✓ | ✓ |
 | Approve, pay agents, suspend or delete logins, add staff | – | – | – | – | ✓ |
 

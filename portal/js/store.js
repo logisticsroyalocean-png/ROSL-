@@ -110,8 +110,8 @@
   // [jsKey, column] per table; only these fields are ever sent.
   const MAP = {
     clients: [['id'], ['company'], ['status'], ['manager'], ['terms']],
-    shipments: [['id'], ['booking'], ['clientId', 'client_id'], ['dir'], ['mode'], ['type'], ['qty'], ['pol'], ['pod'], ['etd'], ['eta'], ['stage'], ['delayed'], ['vessel'], ['container'], ['owner'], ['sell'], ['docs'], ['pending']],
-    shipment_costs: [['id', 'shipment_id'], ['buy']],
+    shipments: [['id'], ['booking'], ['clientId', 'client_id'], ['dir'], ['mode'], ['type'], ['qty'], ['pol'], ['pod'], ['etd'], ['eta'], ['stage'], ['delayed'], ['vessel'], ['container'], ['owner'], ['docs'], ['pending']],
+    shipment_costs: [['id', 'shipment_id'], ['sell'], ['buy']],
     invoices: [['id'], ['clientId', 'client_id'], ['shipmentId', 'shipment_id'], ['amount'], ['paid'], ['due'], ['issued']],
     payables: [['id'], ['agent'], ['shipmentId', 'shipment_id'], ['amount'], ['due'], ['status']],
     approvals: [['id'], ['ref'], ['title'], ['detail'], ['status']],
@@ -143,13 +143,13 @@
       must(q('invoices')), isStaff ? must(q('payables')) : [], isStaff ? must(q('approvals').order('created_at')) : [],
       must(q('requests')), isStaff ? must(q('activity').order('at', { ascending: false }).limit(30)) : []
     ]);
-    const buy = Object.fromEntries(costs.map(c => [c.shipment_id, Number(c.buy)]));
+    const price = Object.fromEntries(costs.map(c => [c.shipment_id, { sell: Number(c.sell), buy: Number(c.buy) }]));
     const person = p => ({ id: p.id, name: p.name || p.email, email: p.email, role: p.role, title: p.title || '', color: p.color || '#4d6dd6' });
     db = {
       staff: prof.filter(p => ['admin', 'staff'].includes(p.role)).map(person),
       users: prof.filter(p => p.role === 'client').map(p => ({ id: p.id, clientId: p.client_id, name: p.name, email: p.email, role: 'client', access: p.access, status: p.status, lastLogin: p.last_login, mustChange: p.must_change })),
       clients: clients.map(r => fromRow('clients', r)),
-      shipments: ships.map(r => Object.assign(fromRow('shipments', r), { buy: buy[r.id] || 0, docs: r.docs || [], pending: r.pending || [] })),
+      shipments: ships.map(r => Object.assign(fromRow('shipments', r), price[r.id] || { sell: 0, buy: 0 }, { docs: r.docs || [], pending: r.pending || [] })),
       invoices: invoices.map(r => fromRow('invoices', r)),
       payables: payables.map(r => fromRow('payables', r)),
       approvals: approvals.map(r => fromRow('approvals', r)),
