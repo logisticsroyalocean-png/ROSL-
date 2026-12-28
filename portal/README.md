@@ -58,7 +58,8 @@ This runs on Supabase's server and is what creates client logins, resets passwor
 - **Team & Roles → Add team member** creates a login for each member of staff.
 - **Clients & Portal Access → New client company**, then **Create client login**. Copy the message it shows (link + email + temporary password) and send it to the client by email. They set their own password on first sign-in.
 - **Jobs & Shipments → New job** adds a shipment. Upload the B/L, invoice and other PDFs in the job; the client downloads them from their dashboard.
-- **Finance → New invoice** and **New payable** record money in and out.
+- **Finance → Invoice settings** (admin): enter the address, NTN and bank details printed on invoices, and the next job and invoice numbers. These are stored in Supabase, not in this public repository.
+- **Finance → New invoice** fills in the job details, adds up charges, exchange rate and sales tax, and makes the PDF. **New payable** records money owed to agents and carriers.
 
 ---
 
@@ -78,6 +79,8 @@ Clients never see other companies' data or Royal Ocean's buying costs. Suspendin
 
 ## Files
 - `portal/js/store.js` loads and saves data for both modes. Live mode talks to Supabase.
+- `portal/js/invoice.js` works out invoice totals and draws the invoice page and PDF.
+- `portal/js/vendor/jspdf-4.2.1.min.js` makes the PDF (bundled, loaded only when needed).
 - `supabase/schema.sql` contains the tables, security rules and the private `documents` storage bucket. It is safe to re-run.
 - `supabase/functions/manage-users/index.ts` is the server function for logins.
 - `portal/js/vendor/supabase-2.120.1.js` is the Supabase browser library (bundled, no CDN needed).

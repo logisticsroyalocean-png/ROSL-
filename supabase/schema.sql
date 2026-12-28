@@ -37,8 +37,6 @@ create table if not exists public.profiles (
 alter table public.clients drop constraint if exists clients_manager_fkey;
 alter table public.clients add constraint clients_manager_fkey foreign key (manager) references public.profiles(id) on delete set null;
 
-create sequence if not exists public.booking_seq start 2500;
-
 create table if not exists public.shipments (
   id        text primary key default gen_random_uuid()::text,
   booking   text not null unique,
@@ -84,7 +82,28 @@ create table if not exists public.invoices (
   amount      numeric(12,2) not null check (amount >= 0),
   paid        numeric(12,2) not null default 0 check (paid >= 0),
   due         date not null,
-  issued      date not null default current_date
+  issued      date not null default current_date,
+  doc         jsonb                                  -- what the printed invoice shows; amount and paid above are in USD
+);
+alter table public.invoices add column if not exists doc jsonb;
+
+-- Job and invoice numbers: {MM} month, {YY} year, {N} running number, e.g. ROSL-082642.
+-- Set the starting numbers in the dashboard: Finance → Invoice settings.
+create table if not exists public.numbering (
+  kind    text primary key check (kind in ('job','invoice')),
+  pattern text not null check (pattern like '%{N}%'),
+  digits  int  not null check (digits between 1 and 6),
+  next    int  not null default 1 check (next > 0),
+  monthly boolean not null default true,             -- start again from 1 every month
+  period  text not null default ''                   -- month the running number belongs to, e.g. 2026-08
+);
+insert into public.numbering (kind, pattern, digits) values ('job', 'ROSL-{MM}{YY}{N}', 2), ('invoice', 'ROSL-{MM}{YY}{N}', 3)
+  on conflict (kind) do nothing;
+
+-- key 'company' holds the letterhead, NTN, bank details and notes printed on invoices
+create table if not exists public.settings (
+  key   text primary key,
+  value jsonb not null
 );
 
 create table if not exists public.payables (
@@ -184,12 +203,27 @@ create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
 -- ─────────────── RPCs the web page is allowed to call ───────────────
-create or replace function public.next_booking() returns text
+-- Reserves the next job or invoice number. The update locks the row, so two people never get the same one.
+create or replace function public.next_number(p_kind text) returns text
 language plpgsql security definer set search_path = public as $$
+declare d timestamp := now() at time zone 'Asia/Karachi'; c numbering; v text;
 begin
   if not public.is_staff() then raise exception 'not allowed'; end if;
-  return nextval('public.booking_seq')::text;
+  loop
+    update numbering set
+      next = case when monthly and period <> to_char(d, 'YYYY-MM') then 2 else next + 1 end,
+      period = to_char(d, 'YYYY-MM')
+    where kind = p_kind returning * into c;
+    if not found then raise exception 'unknown number type'; end if;
+    v := replace(replace(replace(c.pattern, '{MM}', to_char(d, 'MM')), '{YY}', to_char(d, 'YY')),
+      '{N}', lpad((c.next - 1)::text, greatest(c.digits, length((c.next - 1)::text)), '0'));
+    exit when not exists (select 1 from shipments where p_kind = 'job' and booking = v)
+          and not exists (select 1 from invoices where p_kind = 'invoice' and id = v);
+  end loop;
+  return v;
 end $$;
+drop function if exists public.next_booking();
+drop sequence if exists public.booking_seq;
 
 -- A client uploaded a file: mark the document type as available and clear the request.
 create or replace function public.client_upload_doc(p_shipment text, p_doc text, p_resolve text)
@@ -216,8 +250,8 @@ language sql security definer set search_path = public as $$
   where id = auth.uid();
 $$;
 
-revoke all on function public.next_booking(), public.client_upload_doc(text,text,text), public.mark_login(), public.password_changed() from public, anon;
-grant execute on function public.next_booking(), public.client_upload_doc(text,text,text), public.mark_login(), public.password_changed() to authenticated;
+revoke all on function public.next_number(text), public.client_upload_doc(text,text,text), public.mark_login(), public.password_changed() from public, anon;
+grant execute on function public.next_number(text), public.client_upload_doc(text,text,text), public.mark_login(), public.password_changed() to authenticated;
 
 -- ───────────────────── row level security ─────────────────────
 alter table public.clients        enable row level security;
@@ -229,6 +263,8 @@ alter table public.payables       enable row level security;
 alter table public.approvals      enable row level security;
 alter table public.requests       enable row level security;
 alter table public.activity       enable row level security;
+alter table public.numbering      enable row level security;
+alter table public.settings       enable row level security;
 
 do $$ declare r record; begin
   for r in select policyname, tablename from pg_policies where schemaname = 'public' loop
@@ -259,6 +295,13 @@ create policy invoices_read on public.invoices for select to authenticated
   using (public.is_staff() or (client_id = public.my_client_id() and public.my_access() in ('full','finance')));
 create policy invoices_ins on public.invoices for insert to authenticated with check (public.is_staff());
 create policy invoices_upd on public.invoices for update to authenticated using (public.is_staff()) with check (public.is_staff());
+
+-- invoice numbers and letterhead: staff read, only admin changes (bank details)
+create policy numbering_read on public.numbering for select to authenticated using (public.is_staff());
+create policy numbering_upd  on public.numbering for update to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy settings_read  on public.settings for select to authenticated using (public.is_staff());
+create policy settings_ins   on public.settings for insert to authenticated with check (public.is_admin());
+create policy settings_upd   on public.settings for update to authenticated using (public.is_admin()) with check (public.is_admin());
 
 -- agent payables: staff read/create, only admin changes (pays/approves)
 create policy payables_read on public.payables for select to authenticated using (public.is_staff());

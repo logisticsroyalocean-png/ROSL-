@@ -477,6 +477,31 @@ a.tile:hover{box-shadow:0 6px 18px #1b2a4a14}
 @media(max-width:860px){.cols.cols2{grid-template-columns:1fr}}
 @media(max-width:640px){.ds .panel td{white-space:nowrap}.ds .panel .card{padding:16px;border-radius:20px}.ds .panel .card .hd h3{font-size:17px}}
 
+dialog.wide{width:min(860px,calc(100vw - 24px))}
+.paper{overflow-x:auto;background:#eceff1;border-radius:12px;padding:10px}
+.a4{display:block;width:100%;height:auto;background:#fff;font-family:Helvetica,Arial,sans-serif;box-shadow:0 2px 12px #0002}
+.a4+.a4{margin-top:12px}
+#n-rest{display:flex;flex-direction:column;gap:14px}
+#n-rest h3,#sf2 h3{font-size:16px;font-weight:500;margin-top:6px}
+.more{border:1px solid var(--line-2);border-radius:12px;padding:0 14px}
+.more summary{padding:12px 0;cursor:pointer;font-weight:500}
+.more[open]{padding-bottom:14px}
+.more>:not(summary)+*{margin-top:12px}
+.ln{display:grid;grid-template-columns:minmax(0,2.2fr) .9fr 1fr .9fr .9fr .7fr 1.1fr 36px;gap:8px;align-items:end;border:0;margin:0 0 10px;padding:0}
+.ln .tot{text-align:right;padding-bottom:9px}.ln .tot small{display:block;font-size:12px;color:var(--mute)}.ln .tot b{font-weight:500}
+.ln .ib{width:36px;height:40px;font-size:18px}.ln .ib:disabled{opacity:.3}
+.sum{margin:0;padding:14px;border-radius:12px;background:#f6f6f8}
+.sum div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.sum dd{margin:0}
+.sum div:nth-last-child(2){font-weight:600;font-size:16px;border-top:1px solid var(--line-2);margin-top:4px;padding-top:8px}
+@media(max-width:640px){
+  .ln{grid-template-columns:repeat(6,minmax(0,1fr));padding:12px;border:1px solid var(--line-2);border-radius:14px}
+  .ln .f-d{grid-column:1/6}.ln .ib{grid-column:6;grid-row:1;justify-self:end}
+  .ln .f-q,.ln .f-r,.ln .f-c,.ln .f-x,.ln .f-t{grid-column:span 2}
+  .ln .tot{grid-column:span 2}
+  .row2.keep{grid-template-columns:1fr 1fr}
+  dialog.wide form,dialog.wide .in{padding:20px 14px}
+}
+
 .colstack{display:flex;flex-direction:column;gap:12px}
 .colstack>.feed{flex:1}
 .cashnote{margin-top:8px;font-size:13px}
@@ -518,6 +543,7 @@ a.tile:hover{box-shadow:0 6px 18px #1b2a4a14}
   .ds.admin .panel td[data-l=""]{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
   .ds.admin .panel td[data-l=""]:empty,.ds.admin .panel td[data-l=""]::before{display:none}
   .ds.admin .panel td[data-l=""] .b{flex:1;justify-content:center}
+  .ds.admin .panel td[data-l=""] .b.or{flex:1 0 100%}
   .ds.admin .panel td[colspan]{grid-column:1/-1}
   .ds.admin .panel td{overflow-wrap:anywhere}
   .ds.admin .panel .grid4{grid-template-columns:1fr 1fr;gap:10px}
