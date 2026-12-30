@@ -7,7 +7,7 @@
  *           trying the portal only. Used while js/config.js is empty.
  */
 (function () {
-  const KEY = 'rosl.portal.v1';
+  const KEY = 'rosl.portal.v3';
   const SESSION = 'rosl.portal.session';
   const DAY = 864e5;
   const iso = n => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
@@ -23,12 +23,26 @@
 
   const DOCS = ['Booking Confirmation', 'B/L Draft', 'OBL Scan', 'Packing List', 'Commercial Invoice', 'Certificate of Origin'];
 
+  /* Job and invoice numbers: {MM} month, {YY} year, {N} running number, e.g. ROSL-{MM}{YY}{N} → ROSL-082642. */
+  const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const period = () => localDay().slice(0, 7);
+  const numberFor = (pattern, digits, n, date) => pattern.replace('{MM}', date.slice(5, 7)).replace('{YY}', date.slice(2, 4)).replace('{N}', String(n).padStart(digits, '0'));
+
+  // Shown on invoices until the admin fills in Finance → Invoice settings. Real bank details belong there, never in this public file.
+  const COMPANY = {
+    name: 'Royal Ocean Shipping & Logistics', address: 'Office address, Karachi, Pakistan', tel: '+923132054736', mail: 'info@royalosl.com', ntn: '0000000-0',
+    bank: 'Bank Name: Sample Bank\nBranch Add: Sample Branch, Karachi\nTitle of Account: Royal Ocean Shipping And Logistics\nAccount Number: 0000 0000 0000\nIBAN: PK00 XXXX 0000 0000 0000 0000',
+    notes: '1. This is a computer generated invoice and does not need any signature.\n\n2. Any discrepancies noted in the invoice should be brought to our notice within 7 days from the date of invoice.'
+  };
+
   function seed() {
+    // [running number, day the job was opened]
+    const JOB = Object.fromEntries(Object.entries({ 2431: [1, -80], 2455: [2, -65], 2476: [1, -25], 2482: [2, -12], 2488: [3, -9], 2491: [4, -7], 2493: [5, -4], 2497: [6, -3], 2499: [7, 0] }).map(([k, [n, d]]) => [k, numberFor('ROSL-{MM}{YY}{N}', 2, n, iso(d))]));
     const staff = [
       { id: 'u-mj', name: 'Mujtaba', email: 'mujtaba@royalosl.com', password: 'admin123', role: 'admin', title: 'Managing Director', color: '#ff880e' },
-      { id: 'u-wd', name: 'Wadood', email: 'wadood@royalosl.com', password: 'staff123', role: 'staff', title: 'Pricing & Overseas', color: '#4d6dd6' },
-      { id: 'u-rh', name: 'Raahim', email: 'raahim@royalosl.com', password: 'staff123', role: 'staff', title: 'Commercial Ops', color: '#6b47c7' },
-      { id: 'u-as', name: 'Asad', email: 'asad@royalosl.com', password: 'staff123', role: 'staff', title: 'Brand & Positioning', color: '#1e8e5a' }
+      { id: 'u-wd', name: 'Pricing', email: 'pricing@demo.com', password: 'staff123', role: 'staff', title: 'Rates & overseas agents', color: '#4d6dd6' },
+      { id: 'u-rh', name: 'Operations', email: 'operations@demo.com', password: 'staff123', role: 'staff', title: 'Shipments & clients', color: '#6b47c7' },
+      { id: 'u-as', name: 'Accounts', email: 'accounts@demo.com', password: 'staff123', role: 'staff', title: 'Invoices & payments', color: '#1e8e5a' }
     ];
     const clients = [
       { id: '5732', company: 'Al-Noor Textiles', status: 'Active', manager: 'u-rh', terms: '50% advance · balance on arrival' },
@@ -47,24 +61,29 @@
     ];
     const S = (o) => Object.assign({ docs: [], pending: [], history: [] }, o);
     const shipments = [
-      S({ id: 's1', booking: '2482', clientId: '5732', dir: 'IMPORT', mode: 'FCL by Sea', type: '40ft High Cube', qty: 10, pol: 'PKBQM', pod: 'AEJEA', etd: iso(-9), eta: iso(3), stage: 3, vessel: 'MSC ANNA · Voy 451W', container: 'MSCU 7781240', owner: 'u-wd', sell: 18400, buy: 16900, docs: ['Booking Confirmation', 'B/L Draft', 'OBL Scan'], pending: ['Submit Packing List'] }),
-      S({ id: 's2', booking: '2491', clientId: '5732', dir: 'EXPORT', mode: 'FCL by Sea', type: '40ft High Cube', qty: 4, pol: 'PKKHI', pod: 'GBFXT', etd: iso(-4), eta: iso(17), stage: 3, vessel: 'MAERSK KENSINGTON · 249W', container: 'MRKU 2210438', owner: 'u-rh', sell: 9200, buy: 8100, docs: ['Booking Confirmation', 'B/L Draft'], pending: ['Upload B/L Draft approval'] }),
-      S({ id: 's3', booking: '2497', clientId: '5732', dir: 'IMPORT', mode: 'FCL by Sea', type: '20ft Standard', qty: 2, pol: 'CNNGB', pod: 'PKKHI', etd: iso(-2), eta: iso(14), stage: 1, vessel: 'COSCO PRIDE · 088W', container: 'CSNU 6650912', owner: 'u-wd', sell: 4600, buy: 3950, docs: ['Booking Confirmation'], pending: ['Submit Commercial Invoice'] }),
-      S({ id: 's4', booking: '2455', clientId: '5732', dir: 'IMPORT', mode: 'FCL by Sea', type: '40ft High Cube', qty: 10, pol: 'PKBQM', pod: 'AEJEA', etd: iso(-60), eta: iso(-38), stage: 6, vessel: 'MSC ANNA · Voy 443W', container: 'MSCU 7710022', owner: 'u-wd', sell: 18100, buy: 16500, docs: ['Booking Confirmation', 'B/L Draft', 'OBL Scan'] }),
-      S({ id: 's5', booking: '2431', clientId: '5732', dir: 'EXPORT', mode: 'LCL by Sea', type: '12 CBM', qty: 1, pol: 'PKKHI', pod: 'BEANR', etd: iso(-75), eta: iso(-49), stage: 6, vessel: 'CMA CGM TAGE · 0FE3W', container: 'CMAU 5521873', owner: 'u-rh', sell: 2900, buy: 2400, docs: ['Booking Confirmation', 'B/L Draft', 'OBL Scan'] }),
-      S({ id: 's6', booking: '2488', clientId: '5733', dir: 'EXPORT', mode: 'FCL by Sea', type: '20ft Standard', qty: 2, pol: 'PKBQM', pod: 'KEMBA', etd: iso(-6), eta: iso(5), stage: 4, vessel: 'ONE HARMONY · 031W', container: 'ONEU 1188234', owner: 'u-wd', sell: 7600, buy: 6480, docs: ['Booking Confirmation', 'B/L Draft'], pending: ['Upload signed Certificate of Origin'] }),
-      S({ id: 's7', booking: '2493', clientId: '5734', dir: 'EXPORT', mode: 'LCL by Sea', type: '12 CBM', qty: 1, pol: 'PKKHI', pod: 'GBFXT', etd: iso(-1), eta: iso(24), stage: 2, vessel: 'HMM OSLO · 012W', container: 'HMMU 4401227', owner: 'u-rh', sell: 3470, buy: 3060, docs: ['Booking Confirmation'] }),
-      S({ id: 's8', booking: '2476', clientId: '5736', dir: 'IMPORT', mode: 'FCL by Sea', type: '40ft Standard', qty: 1, pol: 'CNNGB', pod: 'PKKHI', etd: iso(-20), eta: iso(8), stage: 3, delayed: true, vessel: 'EVER LIBRA · 1129W', container: 'EGHU 9033412', owner: 'u-mj', sell: 3900, buy: 4080, docs: ['Booking Confirmation', 'B/L Draft'] }),
-      S({ id: 's9', booking: '2499', clientId: '5735', dir: 'IMPORT', mode: 'FCL by Sea', type: '40ft High Cube', qty: 3, pol: 'CNSHA', pod: 'AEJEA', etd: iso(2), eta: iso(21), stage: 0, vessel: 'OOCL TOKYO · 054W', container: 'OOLU 3321456', owner: 'u-wd', sell: 8700, buy: 8180, docs: ['Booking Confirmation'] })
+      S({ id: 's1', booking: JOB[2482], clientId: '5732', dir: 'IMPORT', mode: 'FCL by Sea', type: '40ft High Cube', qty: 10, pol: 'PKBQM', pod: 'AEJEA', etd: iso(-9), eta: iso(3), stage: 3, vessel: 'MSC ANNA · Voy 451W', container: 'MSCU 7781240', owner: 'u-wd', sell: 18400, buy: 16900, docs: ['Booking Confirmation', 'B/L Draft', 'OBL Scan'], pending: ['Submit Packing List'] }),
+      S({ id: 's2', booking: JOB[2491], clientId: '5732', dir: 'EXPORT', mode: 'FCL by Sea', type: '40ft High Cube', qty: 4, pol: 'PKKHI', pod: 'GBFXT', etd: iso(-4), eta: iso(17), stage: 3, vessel: 'MAERSK KENSINGTON · 249W', container: 'MRKU 2210438', owner: 'u-rh', sell: 9200, buy: 8100, docs: ['Booking Confirmation', 'B/L Draft'], pending: ['Upload B/L Draft approval'] }),
+      S({ id: 's3', booking: JOB[2497], clientId: '5732', dir: 'IMPORT', mode: 'FCL by Sea', type: '20ft Standard', qty: 2, pol: 'CNNGB', pod: 'PKKHI', etd: iso(-2), eta: iso(14), stage: 1, vessel: 'COSCO PRIDE · 088W', container: 'CSNU 6650912', owner: 'u-wd', sell: 4600, buy: 3950, docs: ['Booking Confirmation'], pending: ['Submit Commercial Invoice'] }),
+      S({ id: 's4', booking: JOB[2455], clientId: '5732', dir: 'IMPORT', mode: 'FCL by Sea', type: '40ft High Cube', qty: 10, pol: 'PKBQM', pod: 'AEJEA', etd: iso(-60), eta: iso(-38), stage: 6, vessel: 'MSC ANNA · Voy 443W', container: 'MSCU 7710022', owner: 'u-wd', sell: 18100, buy: 16500, docs: ['Booking Confirmation', 'B/L Draft', 'OBL Scan'] }),
+      S({ id: 's5', booking: JOB[2431], clientId: '5732', dir: 'EXPORT', mode: 'LCL by Sea', type: '12 CBM', qty: 1, pol: 'PKKHI', pod: 'BEANR', etd: iso(-75), eta: iso(-49), stage: 6, vessel: 'CMA CGM TAGE · 0FE3W', container: 'CMAU 5521873', owner: 'u-rh', sell: 2900, buy: 2400, docs: ['Booking Confirmation', 'B/L Draft', 'OBL Scan'] }),
+      S({ id: 's6', booking: JOB[2488], clientId: '5733', dir: 'EXPORT', mode: 'FCL by Sea', type: '20ft Standard', qty: 2, pol: 'PKBQM', pod: 'KEMBA', etd: iso(-6), eta: iso(5), stage: 4, vessel: 'ONE HARMONY · 031W', container: 'ONEU 1188234', owner: 'u-wd', sell: 7600, buy: 6480, docs: ['Booking Confirmation', 'B/L Draft'], pending: ['Upload signed Certificate of Origin'] }),
+      S({ id: 's7', booking: JOB[2493], clientId: '5734', dir: 'EXPORT', mode: 'LCL by Sea', type: '12 CBM', qty: 1, pol: 'PKKHI', pod: 'GBFXT', etd: iso(-1), eta: iso(24), stage: 2, vessel: 'HMM OSLO · 012W', container: 'HMMU 4401227', owner: 'u-rh', sell: 3470, buy: 3060, docs: ['Booking Confirmation'] }),
+      S({ id: 's8', booking: JOB[2476], clientId: '5736', dir: 'IMPORT', mode: 'FCL by Sea', type: '40ft Standard', qty: 1, pol: 'CNNGB', pod: 'PKKHI', etd: iso(-20), eta: iso(8), stage: 3, delayed: true, vessel: 'EVER LIBRA · 1129W', container: 'EGHU 9033412', owner: 'u-mj', sell: 3900, buy: 4080, docs: ['Booking Confirmation', 'B/L Draft'] }),
+      S({ id: 's9', booking: JOB[2499], clientId: '5735', dir: 'IMPORT', mode: 'FCL by Sea', type: '40ft High Cube', qty: 3, pol: 'CNSHA', pod: 'AEJEA', etd: iso(2), eta: iso(21), stage: 0, vessel: 'OOCL TOKYO · 054W', container: 'OOLU 3321456', owner: 'u-wd', sell: 8700, buy: 8180, docs: ['Booking Confirmation'] })
     ];
+    // [no., shipment, issued, due, paid in USD, commodity]
     const invoices = [
-      { id: 'INV-1142', clientId: '5732', shipmentId: 's1', amount: 18400, paid: 9200, due: iso(9), issued: iso(-10) },
-      { id: 'INV-1146', clientId: '5732', shipmentId: 's2', amount: 9200, paid: 4600, due: iso(20), issued: iso(-5) },
-      { id: 'INV-1121', clientId: '5732', shipmentId: 's4', amount: 18100, paid: 18100, due: iso(-30), issued: iso(-58) },
-      { id: 'INV-1138', clientId: '5734', shipmentId: 's7', amount: 3470, paid: 0, due: iso(-9), issued: iso(-20) },
-      { id: 'INV-1140', clientId: '5733', shipmentId: 's6', amount: 7600, paid: 3800, due: iso(6), issued: iso(-8) },
-      { id: 'INV-1109', clientId: '5736', shipmentId: 's8', amount: 7900, paid: 0, due: iso(-21), issued: iso(-45) }
-    ];
+      [4, 's1', -10, 9, 9200, 'COTTON TOWELS'], [5, 's2', -5, 20, 4600, 'COTTON TOWELS'], [1, 's4', -58, -30, 18100, 'COTTON TOWELS'],
+      [3, 's7', -20, -9, 0, 'GARMENTS'], [6, 's6', -8, 6, 3800, 'RICE'], [2, 's8', -45, -21, 0, 'MACHINE PARTS']
+    ].map(([n, sid, issued, due, paid, commodity]) => {
+      const s = shipments.find(x => x.id === sid), id = numberFor('ROSL-{MM}{YY}{N}', 3, n, iso(issued)), co = clients.find(c => c.id === s.clientId).company.toUpperCase();
+      const box = (/^\d+ft/.test(s.type) ? s.type.slice(0, 2) : ''), port = c => PORTS[c].join(', ').toUpperCase(), docs = 95;
+      return { id, clientId: s.clientId, shipmentId: sid, amount: s.sell, paid, due: iso(due), issued: iso(issued), doc: {
+        company: COMPANY, billTo: co, party: co, agent: '', rep: '', mbl: '', hbl: '', job: s.booking, file: '', vessel: s.vessel.replace(' · ', ' / '), arrival: s.eta, jobDate: '', date: iso(issued),
+        pol: port(s.pol), pod: port(s.pod), dest: port(s.pod), carrier: s.vessel.split(' ')[0], commodity, nw: '', gw: '', qty: s.qty + (box ? 'X' + box : ''), containers: s.container, cur: 'USD', ex: 282, discount: 0, advance: 0,
+        lines: [{ d: s.mode === 'Air' ? 'AIR FREIGHT' : 'OCEAN FREIGHT', q: box ? s.qty + 'X' + box : s.qty, r: Math.round((s.sell - docs) / s.qty * 100) / 100, c: 'USD', x: 282, t: 0 }, { d: 'DOCUMENTATION', q: 1, r: docs, c: 'USD', x: 282, t: 0 }]
+      } };
+    });
     const payables = [
       { id: 'AP-311', agent: 'Gulf Star Shipping (Dubai)', shipmentId: 's1', amount: 4200, due: iso(4), status: 'Awaiting approval' },
       { id: 'AP-309', agent: 'Seaway Freight (Mombasa)', shipmentId: 's6', amount: 2950, due: iso(7), status: 'Scheduled' },
@@ -72,19 +91,20 @@
       { id: 'AP-301', agent: 'Euro Cargo Line (UK)', shipmentId: 's2', amount: 8100, due: iso(14), status: 'Scheduled' }
     ];
     const approvals = [
-      { id: 'a1', title: 'Quote Q-3391 below 10% margin', detail: 'Wadood · Sindh Rice Co. · 2 × 40ft PQM → JED · 7.2% margin', status: 'Pending' },
-      { id: 'a2', title: 'Agent payment $4,200 — Gulf Star Shipping', detail: 'Raahim · Booking #2482 · release before arrival', status: 'Pending' },
-      { id: 'a3', title: 'Credit terms for Gulf Trade FZE', detail: 'Raahim · 30-day balance on ~$18k/month', status: 'Pending' }
+      { id: 'a1', title: 'Quote Q-3391 below 10% margin', detail: 'Pricing · Sindh Rice Co. · 2 × 40ft PQM → JED · 7.2% margin', status: 'Pending' },
+      { id: 'a2', ref: 'AP-311', title: 'Agent payment $4,200 — Gulf Star Shipping', detail: 'Operations · Booking ' + JOB[2482] + ' · release before arrival', status: 'Pending' },
+      { id: 'a3', title: 'Credit terms for Gulf Trade FZE', detail: 'Operations · 30-day balance on ~$18k/month', status: 'Pending' }
     ];
     const requests = [
       { id: 'r1', clientId: '5732', from: 's5', pol: 'PKKHI', pod: 'BEANR', type: '12 CBM', qty: 1, mode: 'LCL by Sea', ready: iso(12), notes: 'Same cargo as last time', status: 'Quoted', created: iso(-2) }
     ];
     const activity = [
-      { t: 'Al-Noor Textiles signed in', d: 'Viewed Booking #2482 tracking', c: 'green', at: Date.now() - 2 * 6e4 },
-      { t: 'Sindh Rice Co. uploaded a file', d: 'Certificate of Origin draft · #2488', c: 'blue', at: Date.now() - 18 * 6e4 },
-      { t: 'Hamza Apparel viewed invoice', d: 'INV-1138 · overdue 9 days', c: 'orange', at: Date.now() - 64 * 6e4 }
+      { t: 'Al-Noor Textiles signed in', d: 'Viewed Booking ' + JOB[2482] + ' tracking', c: 'green', at: Date.now() - 2 * 6e4 },
+      { t: 'Sindh Rice Co. uploaded a file', d: 'Certificate of Origin draft · ' + JOB[2488], c: 'blue', at: Date.now() - 18 * 6e4 },
+      { t: 'Hamza Apparel viewed invoice', d: '' + invoices[3].id + ' · overdue 9 days', c: 'orange', at: Date.now() - 64 * 6e4 }
     ];
-    return { staff, clients, users, shipments, invoices, payables, approvals, requests, activity, seq: 2500 };
+    return { staff, clients, users, shipments, invoices, payables, approvals, requests, activity, company: COMPANY,
+      numbering: { job: { pattern: 'ROSL-{MM}{YY}{N}', digits: 2, next: 8, monthly: true, period: period() }, invoice: { pattern: 'ROSL-{MM}{YY}{N}', digits: 3, next: 7, monthly: true, period: period() } } };
   }
 
   const CFG = window.ROSL_CONFIG || {};
@@ -104,15 +124,28 @@
     const u = s && (s.kind === 'staff' ? db.staff : db.users).find(x => x.id === s.id);
     me = u ? Object.assign({ kind: s.kind }, u) : null;
   }
-  function demoSave() { localStorage.setItem(KEY, JSON.stringify(db)); }
+  function demoSave() { demoPriceLog(); localStorage.setItem(KEY, JSON.stringify(db)); }
+  // The live database records price changes itself (price_log in schema.sql); this copies that for the sample data.
+  function demoPriceLog() {
+    let old; try { old = JSON.parse(localStorage.getItem(KEY)); } catch (e) { old = null; }
+    db.priceLog = db.priceLog || [];
+    if (!old || !old.shipments) return;
+    const add = (kind, ref, refId, field, a, b) => { if (String(a ?? '') !== String(b ?? '')) db.priceLog.unshift({ at: Date.now(), name: me ? me.name : '', kind, ref, refId, field, old: a, new: b }); };
+    [['shipments', 'Job', 'booking', ['sell', 'buy']], ['invoices', 'Invoice', 'id', ['amount', 'paid', 'due']], ['payables', 'Agent payment', 'id', ['agent', 'amount', 'due', 'status']]].forEach(([t, kind, ref, fields]) => db[t].forEach(o => {
+      const p = old[t].find(x => x.id === o.id);
+      fields.forEach(f => { if (p || (typeof o[f] === 'number' && o[f])) add(kind, o[ref], o.id, f, p && p[f], o[f]); });
+      if (t === 'invoices' && p && JSON.stringify(p.doc) !== JSON.stringify(o.doc)) add(kind, o.id, o.id, 'doc', 'before', 'after');
+    }));
+    add('Invoice settings', 'company', 'company', 'bank', (old.company || {}).bank, db.company.bank);
+  }
 
   /* ═════════════ LIVE backend (Supabase) ═════════════ */
   // [jsKey, column] per table; only these fields are ever sent.
   const MAP = {
     clients: [['id'], ['company'], ['status'], ['manager'], ['terms']],
-    shipments: [['id'], ['booking'], ['clientId', 'client_id'], ['dir'], ['mode'], ['type'], ['qty'], ['pol'], ['pod'], ['etd'], ['eta'], ['stage'], ['delayed'], ['vessel'], ['container'], ['owner'], ['sell'], ['docs'], ['pending']],
-    shipment_costs: [['id', 'shipment_id'], ['buy']],
-    invoices: [['id'], ['clientId', 'client_id'], ['shipmentId', 'shipment_id'], ['amount'], ['paid'], ['due'], ['issued']],
+    shipments: [['id'], ['booking'], ['clientId', 'client_id'], ['dir'], ['mode'], ['type'], ['qty'], ['pol'], ['pod'], ['etd'], ['eta'], ['stage'], ['delayed'], ['vessel'], ['container'], ['owner'], ['docs'], ['pending']],
+    shipment_costs: [['id', 'shipment_id'], ['sell'], ['buy']],
+    invoices: [['id'], ['clientId', 'client_id'], ['shipmentId', 'shipment_id'], ['amount'], ['paid'], ['due'], ['issued'], ['doc']],
     payables: [['id'], ['agent'], ['shipmentId', 'shipment_id'], ['amount'], ['due'], ['status']],
     approvals: [['id'], ['ref'], ['title'], ['detail'], ['status']],
     requests: [['id'], ['clientId', 'client_id'], ['from', 'from_shipment'], ['pol'], ['pod'], ['type'], ['qty'], ['mode'], ['ready'], ['notes'], ['status'], ['created']]
@@ -134,33 +167,39 @@
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { me = null; db = emptyDb(); return; }
     const prof = await must(sb.from('profiles').select('*'));
+    const { data: level } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
     const mine = prof.find(p => p.id === session.user.id);
     if (!mine) { me = null; db = emptyDb(); return; }
     const isStaff = ['admin', 'staff'].includes(mine.role);
+    if (isStaff && (!level || level.currentLevel !== 'aal2')) {   // the database shows staff nothing until they enter their code
+      db = emptyDb(); me = { kind: 'staff', needsCode: true, id: mine.id, name: mine.name, email: mine.email, role: mine.role, mustChange: mine.must_change }; return;
+    }
     const q = t => sb.from(t).select('*');
-    const [clients, ships, costs, invoices, payables, approvals, requests, activity] = await Promise.all([
+    const [clients, ships, costs, invoices, payables, approvals, requests, activity, numbering, settings] = await Promise.all([
       must(q('clients')), must(q('shipments').order('eta')), isStaff ? must(q('shipment_costs')) : [],
       must(q('invoices')), isStaff ? must(q('payables')) : [], isStaff ? must(q('approvals').order('created_at')) : [],
-      must(q('requests')), isStaff ? must(q('activity').order('at', { ascending: false }).limit(30)) : []
+      must(q('requests')), isStaff ? must(q('activity').order('at', { ascending: false }).limit(30)) : [],
+      isStaff ? must(q('numbering')) : [], isStaff ? must(q('settings').eq('key', 'company')) : []
     ]);
-    const buy = Object.fromEntries(costs.map(c => [c.shipment_id, Number(c.buy)]));
+    const price = Object.fromEntries(costs.map(c => [c.shipment_id, { sell: Number(c.sell), buy: Number(c.buy) }]));
     const person = p => ({ id: p.id, name: p.name || p.email, email: p.email, role: p.role, title: p.title || '', color: p.color || '#4d6dd6' });
     db = {
       staff: prof.filter(p => ['admin', 'staff'].includes(p.role)).map(person),
       users: prof.filter(p => p.role === 'client').map(p => ({ id: p.id, clientId: p.client_id, name: p.name, email: p.email, role: 'client', access: p.access, status: p.status, lastLogin: p.last_login, mustChange: p.must_change })),
       clients: clients.map(r => fromRow('clients', r)),
-      shipments: ships.map(r => Object.assign(fromRow('shipments', r), { buy: buy[r.id] || 0, docs: r.docs || [], pending: r.pending || [] })),
+      shipments: ships.map(r => Object.assign(fromRow('shipments', r), price[r.id] || { sell: 0, buy: 0 }, { docs: r.docs || [], pending: r.pending || [] })),
       invoices: invoices.map(r => fromRow('invoices', r)),
       payables: payables.map(r => fromRow('payables', r)),
       approvals: approvals.map(r => fromRow('approvals', r)),
       requests: requests.map(r => fromRow('requests', r)),
-      activity: activity.map(a => ({ t: a.t, d: a.d, c: a.c, at: new Date(a.at).getTime() }))
+      activity: activity.map(a => ({ t: a.t, d: a.d, c: a.c, at: new Date(a.at).getTime() })),
+      numbering: Object.fromEntries(numbering.map(n => [n.kind, n])), company: Object.assign({}, COMPANY, settings.length ? settings[0].value : {})
     };
     const base = mine.role === 'client' ? db.users.find(u => u.id === mine.id) : db.staff.find(u => u.id === mine.id);
     me = base ? Object.assign({ kind: mine.role === 'client' ? 'client' : 'staff', mustChange: mine.must_change }, base) : null;
     takeSnap();
   }
-  const emptyDb = () => ({ staff: [], users: [], clients: [], shipments: [], invoices: [], payables: [], approvals: [], requests: [], activity: [] });
+  const emptyDb = () => ({ staff: [], users: [], clients: [], shipments: [], invoices: [], payables: [], approvals: [], requests: [], activity: [], numbering: {}, company: COMPANY });
 
   // Send only what changed since the last load/save. The database rules decide what is allowed.
   let saving = Promise.resolve();
@@ -228,9 +267,38 @@
       if (LIVE) { if (me) sb.from('activity').insert({ t: String(t).slice(0, 200), d: String(d || '').slice(0, 300), c: c || 'blue' }).then(() => {}); }
       else demoSave();
     },
-    async nextBooking() {
-      if (!LIVE) { db.seq += 1; demoSave(); return String(db.seq); }
-      return String(await must(sb.rpc('next_booking')));
+    /** Number the next job or invoice will get. Only a preview: nextNumber() reserves it. */
+    peekNumber(kind) {
+      const c = db.numbering[kind]; if (!c) return '';
+      return numberFor(c.pattern, c.digits, c.monthly && c.period !== period() ? 1 : c.next, localDay());
+    },
+    formatNumber: (pattern, digits, n) => numberFor(pattern, digits, n, localDay()),
+    /** Reserve the next number. Skips any already used, e.g. typed in by hand. */
+    async nextNumber(kind) {
+      if (LIVE) { const v = String(await must(sb.rpc('next_number', { p_kind: kind }))); const [row] = await must(sb.from('numbering').select('*').eq('kind', kind)); if (row) db.numbering[kind] = row; return v; }
+      const c = db.numbering[kind]; let v;
+      do { v = DB.peekNumber(kind); c.next = (c.monthly && c.period !== period() ? 1 : c.next) + 1; c.period = period(); }
+      while (kind === 'job' ? db.shipments.some(s => s.booking === v) : db.invoices.some(i => i.id === v));
+      demoSave(); return v;
+    },
+    /** Admin only. */
+    async saveInvoiceSettings(company, numbering) {
+      if (LIVE) {
+        await must(sb.from('settings').upsert({ key: 'company', value: company }));
+        for (const kind of Object.keys(numbering)) await must(sb.from('numbering').update(Object.assign({ period: period() }, numbering[kind])).eq('kind', kind));
+      }
+      db.company = company;
+      for (const kind of Object.keys(numbering)) Object.assign(db.numbering[kind], numbering[kind], { period: period() });
+      if (!LIVE) demoSave();
+    },
+
+    /** Admin only: newest price changes, optionally for one job. */
+    async priceHistory(refId) {
+      if (!LIVE) return (db.priceLog || []).filter(r => !refId || r.refId === refId).slice(0, 50);
+      await saving;
+      let q = sb.from('price_log').select('*').order('id', { ascending: false }).limit(50);
+      if (refId) q = q.eq('ref_id', refId);
+      return (await must(q)).map(r => Object.assign(r, { at: new Date(r.at).getTime() }));
     },
 
     /** Store a document file for a shipment. byClient: the client uploaded it (resolves their pending request). */
@@ -266,6 +334,12 @@
         if (action === 'create_staff') db.staff.push({ id: 'u-' + Date.now(), name: p.name, email, password: pw, role: p.role === 'admin' ? 'admin' : 'staff', title: p.title || '', color: '#00a3c1' });
         else db.users.push({ id: 'c-' + Date.now(), clientId: p.clientId, name: p.name, email, password: pw, role: 'client', access: p.access, status: 'Invited', lastLogin: null, mustChange: true });
         demoSave(); return { tempPassword: pw };
+      }
+      const st = p.userId && p.userId !== me.id && db.staff.find(x => x.id === p.userId);
+      if (st && action === 'reset_staff') { st.password = tempPassword(); demoSave(); return { tempPassword: st.password }; }
+      if (st && action === 'remove_staff') {
+        db.shipments.forEach(s => { if (s.owner === st.id) s.owner = p.to; }); db.clients.forEach(c => { if (c.manager === st.id) c.manager = p.to; });
+        db.staff.splice(db.staff.indexOf(st), 1); DB.log(`${st.name} removed from the team`, `by ${me.name}`, 'red'); return { ok: true };
       }
       if (!u) throw new Error('Login not found.');
       if (action === 'reset_password') { const pw = tempPassword(); u.password = pw; u.mustChange = true; if (u.status !== 'Suspended') u.status = 'Invited'; demoSave(); return { tempPassword: pw }; }
@@ -316,10 +390,25 @@
       location.href = Auth.root() + 'index.html';
     },
     current() { return me; },
+    /** Staff second step. Returns the authenticator to ask for, or a new one to set up ({ setup: { qr, secret, uri } }). */
+    async twoStep() {
+      const { all, totp } = await must(sb.auth.mfa.listFactors());
+      if (totp.length) return { id: totp[0].id };
+      for (const f of all) await must(sb.auth.mfa.unenroll({ factorId: f.id }));   // left over from an unfinished set-up
+      const f = await must(sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Royal Ocean' }));
+      return { id: f.id, setup: { qr: 'data:image/svg+xml,' + encodeURIComponent(f.totp.qr_code.replace(/^data:image\/svg\+xml;utf-8,/, '')), secret: f.totp.secret, uri: f.totp.uri } };
+    },
+    async enterCode(factorId, code) {
+      const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code });
+      if (error) return { ok: false, error: /invalid|expired/i.test(error.message) ? 'That code didn’t work. Use the newest one in your app.' : error.message };
+      await liveLoad();
+      return me && !me.needsCode ? { ok: true, user: me } : { ok: false, error: 'Please sign in again.' };
+    },
+    async cancelSignIn() { await sb.auth.signOut(); me = null; },
     /** Waits for data, then redirects to the login page unless the user has one of `roles`. */
     async require(roles) {
       await ready;
-      if (!me || !roles.includes(me.role) || me.mustChange) { location.replace(Auth.root() + 'index.html'); throw new Error('redirect'); }
+      if (!me || !roles.includes(me.role) || me.mustChange || me.needsCode) { location.replace(Auth.root() + 'index.html'); throw new Error('redirect'); }
       return me;
     },
     root() { return location.pathname.includes('/admin/') ? '../' : ''; },
@@ -409,8 +498,13 @@
       b.querySelector('#demoReset').onclick = () => { if (confirm('Reset all demo data to the starting sample?')) { DB.reset(); location.reload(); } };
     },
     /** Simple "download" of a document: real files come from storage once a backend exists. */
+    /* Hand a generated file to the browser. */
+    async saveFile(name, blob) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    },
     download(name, booking) {
-      const text = `Royal Ocean Shipping & Logistics\n\n${name}\nBooking #${booking}\n\n(Demo file — in the live portal this is the real document uploaded by our team.)\n`;
+      const text = `Royal Ocean Shipping & Logistics\n\n${name}\nBooking ${booking}\n\n(Demo file — in the live portal this is the real document uploaded by our team.)\n`;
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
       a.download = `${name.replace(/[^\w]+/g, '-')}-${booking}.txt`;

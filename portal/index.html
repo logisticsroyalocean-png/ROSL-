@@ -75,6 +75,23 @@
   </form>
 </dialog>
 
+<dialog id="mfa">
+  <form id="mfaForm">
+    <h2 id="mfaTitle">Enter your 6-digit code</h2>
+    <p class="muted" id="mfaSub">Open the app where you saved your Royal Ocean code.</p>
+    <div id="mfaSetup" hidden>
+      <p class="muted"><b>On this phone:</b> tap the button and save it in your passwords app.</p>
+      <a class="b" id="mfaLink">Add to my passwords app</a>
+      <p class="muted" style="margin-top:14px"><b>On a computer:</b> scan this with your phone’s camera or an authenticator app.</p>
+      <img id="mfaQr" alt="Code to scan with your phone" width="170" height="170" style="background:#fff;border-radius:10px">
+      <p class="muted">Or type this key into the app: <code id="mfaKey" style="overflow-wrap:anywhere;user-select:all"></code></p>
+    </div>
+    <div class="f"><label for="mfaCode">6-digit code</label><input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></div>
+    <div class="err" id="mfaErr" role="alert" style="display:none;padding:10px;border-radius:10px;background:var(--red-soft);color:var(--red)"></div>
+    <div class="actions"><button class="b" type="button" id="mfaCancel">Cancel</button><button class="b or lg">Continue</button></div>
+  </form>
+</dialog>
+
 <script src="js/config.js"></script>
 <script src="js/vendor/supabase-2.120.1.js"></script>
 <script src="js/store.js"></script>
@@ -85,7 +102,7 @@
   const $ = id => document.getElementById(id);
   const creds = {
     client: 'Demo client: <b>demo@client.com</b> / <b>client123</b> <button type="button" data-fill="demo@client.com|client123">Fill in</button>',
-    staff: 'Admin: <b>mujtaba@royalosl.com</b> / <b>admin123</b> <button type="button" data-fill="mujtaba@royalosl.com|admin123">Fill in</button><br>Staff: <b>raahim@royalosl.com</b> / <b>staff123</b> <button type="button" data-fill="raahim@royalosl.com|staff123">Fill in</button>'
+    staff: 'Admin: <b>mujtaba@royalosl.com</b> / <b>admin123</b> <button type="button" data-fill="mujtaba@royalosl.com|admin123">Fill in</button><br>Staff: <b>operations@demo.com</b> / <b>staff123</b> <button type="button" data-fill="operations@demo.com|staff123">Fill in</button>'
   };
   function setKind(k) {
     kind = k;
@@ -111,12 +128,27 @@
   };
 
   const go = u => location.href = u.role === 'client' ? 'dashboard.html' : 'admin/index.html';
+  // Where a signed-in person goes next: staff enter their code, then anyone with a temporary password replaces it.
+  let factor;
+  async function next(u) {
+    if (u.needsCode) {
+      const f = await Auth.twoStep(); factor = f.id;
+      $('mfaSetup').hidden = !f.setup;
+      if (f.setup) {
+        $('mfaTitle').textContent = 'Set up two-step sign-in';
+        $('mfaSub').textContent = 'Staff logins need a password and a code from your phone. You set this up once.';
+        $('mfaQr').src = f.setup.qr; $('mfaKey').textContent = f.setup.secret; $('mfaLink').href = f.setup.uri;
+      }
+      $('mfa').showModal(); if (!f.setup) $('mfaCode').focus();
+    } else if (u.mustChange || /[?&]reset=1/.test(location.search)) askNewPassword();
+    else go(u);
+  }
   const askNewPassword = () => { $('setPw').showModal(); $('np1').focus(); };
   if (DB.live) $('creds').hidden = true;
   await DB.ready;
   const cur = Auth.current();
-  if (cur && (cur.mustChange || /[?&]reset=1/.test(location.search))) askNewPassword();
-  else if (cur) go(cur);
+  const failed = e => { $('err').textContent = 'Something went wrong: ' + e.message; $('err').classList.add('show'); };
+  if (cur) next(cur).catch(failed);
 
   $('form').onsubmit = async e => {
     e.preventDefault();
@@ -124,9 +156,18 @@
     const r = await Auth.login($('email').value, $('pw').value, kind);
     btn.disabled = false; btn.textContent = 'Sign in';
     if (!r.ok) { $('err').textContent = r.error; $('err').classList.add('show'); return; }
-    if (r.user.mustChange) { askNewPassword(); return; }
-    go(r.user);
+    next(r.user).catch(failed);
   };
+  $('mfaForm').onsubmit = async e => {
+    e.preventDefault();
+    const btn = e.target.querySelector('.or'); btn.disabled = true;
+    const r = await Auth.enterCode(factor, $('mfaCode').value.replace(/\D/g, '')).catch(x => ({ error: x.message }));
+    btn.disabled = false;
+    if (!r.ok) { $('mfaErr').textContent = r.error; $('mfaErr').style.display = 'block'; $('mfaCode').select(); return; }
+    $('mfa').close(); next(r.user).catch(failed);
+  };
+  $('mfaCancel').onclick = async () => { await Auth.cancelSignIn(); $('mfa').close(); };
+  $('mfa').addEventListener('cancel', e => { e.preventDefault(); $('mfaCancel').click(); });
   $('pwForm').onsubmit = async e => {
     e.preventDefault();
     const a = $('np1').value, b = $('np2').value, err = $('pwErr');

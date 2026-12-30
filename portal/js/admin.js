@@ -11,7 +11,7 @@
   const ava = id => { const s = DB.staff(id); return s ? `<span class="who-ava" style="background:${s.color}">${E(s.name[0])}</span>${E(s.name)}` : '—'; };
   const company = id => (DB.client(id) || {}).company || '—';
   const portalUrl = () => location.href.replace(/admin\/.*$/, 'index.html');
-  const open = html => { if (dlg.open) dlg.close(); body.innerHTML = html; dlg.showModal(); };
+  const open = html => { if (dlg.open) dlg.close(); dlg.className = ''; body.innerHTML = html; dlg.showModal(); };
   const close = () => dlg.close();
 
   /* ---------- header ---------- */
@@ -31,6 +31,22 @@
   const active = () => D.shipments.filter(s => s.stage < 6);
   const bal = v => v.amount - v.paid;
   const overdue = v => bal(v) > 0 && UI.days(v.due) < 0;
+  /* Cash over the next 14 days. Overdue client money is left out until it arrives, overdue agent
+     payments count as due today, and `low` is the most Royal Ocean has to cover from its own cash. */
+  const HORIZON = 14;
+  function cash() {
+    const moves = D.invoices.filter(v => bal(v) > 0 && !overdue(v) && UI.days(v.due) <= HORIZON)
+      .map(v => ({ due: v.due, name: company(v.clientId), ref: v.id, amt: bal(v) }))
+      .concat(D.payables.filter(p => p.status !== 'Paid' && UI.days(p.due) <= HORIZON)
+        .map(p => ({ due: p.due < today() ? today() : p.due, late: p.due < today(), name: p.agent, ref: p.id, amt: -p.amount })))
+      .sort((a, b) => a.due.localeCompare(b.due) || a.amt - b.amt);
+    let run = 0, low = 0, lowDay = null;
+    moves.forEach(m => { run += m.amt; m.run = run; if (run < low) { low = run; lowDay = m.due; } });
+    const sum = f => moves.filter(f).reduce((n, m) => n + Math.abs(m.amt), 0);
+    return { moves, inn: sum(m => m.amt > 0), out: sum(m => m.amt < 0), outCount: moves.filter(m => m.amt < 0).length, net: run, low, lowDay,
+      late: D.invoices.filter(overdue).reduce((n, v) => n + bal(v), 0) };
+  }
+  const signed = n => (n < 0 ? '−' : '+') + UI.money(Math.abs(n));
   const attention = s => s.delayed || (s.pending || []).length > 0 || s.buy > s.sell;
 
   const SECTIONS = [
@@ -46,15 +62,14 @@
   let donutDir = 'IMPORT', topQ = '';
   function tops() {
     const recv = D.invoices.reduce((n, v) => n + bal(v), 0), od = D.invoices.filter(overdue).reduce((n, v) => n + bal(v), 0);
-    const pay14 = D.payables.filter(p => p.status !== 'Paid' && UI.days(p.due) <= 14), payTotal = pay14.reduce((n, p) => n + p.amount, 0);
-    const inn = D.invoices.filter(v => bal(v) > 0 && UI.days(v.due) <= 14).reduce((n, v) => n + bal(v), 0), net = inn - payTotal;
+    const K = cash(), net = K.net;
     const margin = active().reduce((n, s) => n + s.sell - s.buy, 0), sell = active().reduce((n, s) => n + s.sell, 0);
     const att = active().filter(attention);
     $('kToday').innerHTML = `<div class="hd"><h3><span class="live"></span>Today at Royal Ocean</h3><a class="link" href="#jobs">Manage</a></div>
       <div class="tiles">
         <a class="tile" href="#jobs"><small>Open jobs</small><b class="num">${active().length}</b><em class="${att.length ? 'warn' : 'up'}">${att.length} need attention</em></a>
         <a class="tile" href="#finance"><small>Receivables</small><b class="num">${UI.money(recv)}</b><em class="${od ? 'down' : 'up'}">${od ? UI.money(od) + ' overdue' : 'Nothing overdue'}</em></a>
-        <a class="tile" href="#finance"><small>Agents · 14 days</small><b class="num">${UI.money(payTotal)}</b><em class="warn">${pay14.length} payment(s)</em></a>
+        <a class="tile" href="#finance"><small>Agents · 14 days</small><b class="num">${UI.money(K.out)}</b><em class="warn">${K.outCount} payment${K.outCount === 1 ? '' : 's'}</em></a>
         <div class="tile"><small>Margin · open jobs</small><b class="num">${UI.money(margin)}</b><em class="${margin >= 0 ? 'up' : 'down'}">${sell ? (margin / sell * 100).toFixed(1) : 0}% of revenue</em></div>
       </div>
       <div class="net ${net < 0 ? 'neg' : ''}"><span>${net < 0 ? 'Cash gap' : 'Net cash in'} · 14 days</span><span class="num">${net < 0 ? '−' : '+'}${UI.money(Math.abs(net))}</span></div>`;
@@ -68,9 +83,7 @@
     $('jobsCsv').onclick = () => {
       const rows = [['Booking', 'Client', 'Direction', 'From', 'To', 'Container type', 'Qty', 'Mode', 'ETD', 'ETA', 'Status', 'Sell', 'Buy', 'Margin', 'Owner']]
         .concat(D.shipments.map(s => [s.booking, company(s.clientId), s.dir, DB.port(s.pol).name, DB.port(s.pod).name, s.type, s.qty, s.mode, s.etd, s.eta, DB.status(s).label, s.sell, s.buy, s.sell - s.buy, (DB.staff(s.owner) || {}).name || '']));
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(c => `"${String(c == null ? '' : c).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' }));
-      a.download = `royal-ocean-jobs-${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      UI.saveFile(`royal-ocean-jobs-${today()}.csv`, new Blob([rows.map(r => r.map(c => `"${String(c == null ? '' : c).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' })).catch(() => {});
     };
 
     const appr = D.approvals.filter(a => a.status === 'Pending');
@@ -101,41 +114,38 @@
     const hits = D.shipments.filter(s => !q || [s.booking, company(s.clientId), s.container, s.vessel, s.pol, s.pod, DB.port(s.pol).name, DB.port(s.pod).name].join(' ').toLowerCase().includes(q))
       .sort((a, b) => (a.stage >= 6) - (b.stage >= 6) || attention(b) - attention(a) || a.eta.localeCompare(b.eta)).slice(0, 20);
     $('tres').innerHTML = hits.map(s => `<button class="act" type="button" data-open="${E(s.id)}">
-      <div class="r1"><span>Booking # ${E(s.booking)} • <em>${s.dir}</em></span><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></div>
+      <div class="r1"><span>Booking ${E(s.booking)} • <em>${s.dir}</em></span><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></div>
       <p class="cap">${E(company(s.clientId))} • ${UI.date(s.eta)}</p><div class="big">${E(s.pol.slice(2))} → ${E(s.pod.slice(2))}</div></button>`).join('') || `<div class="empty">No job matches “${E(q)}”.</div>`;
   }
 
   /* ---------- overview ---------- */
   function overview() {
-    const recv = D.invoices.reduce((n, v) => n + bal(v), 0), od = D.invoices.filter(overdue).reduce((n, v) => n + bal(v), 0);
-    const pay14 = D.payables.filter(p => p.status !== 'Paid' && UI.days(p.due) <= 14);
-    const payTotal = pay14.reduce((n, p) => n + p.amount, 0);
-    const inn = D.invoices.filter(v => bal(v) > 0 && UI.days(v.due) <= 14).reduce((n, v) => n + bal(v), 0);
-    const margin = active().reduce((n, s) => n + s.sell - s.buy, 0), sell = active().reduce((n, s) => n + s.sell, 0);
-    const max = Math.max(inn, payTotal, 1), net = inn - payTotal;
+    const K = cash(), max = Math.max(K.inn, K.out, 1);
     const att = active().filter(attention);
-    const appr = D.approvals.filter(a => a.status === 'Pending');
     const newReq = D.requests.filter(r => r.status === 'Requested');
     view.innerHTML = `<div class="sec"><h2>Overview</h2><a class="b gb" href="#jobs">${I('shipbox')} All jobs</a></div>
       <div class="cols">
+        <div class="colstack">
         <article class="card"><div class="hd"><h3>Jobs needing attention</h3><a class="link" href="#jobs">All jobs →</a></div>
           <div class="tbl-wrap"><table><thead><tr><th>Job</th><th>Client</th><th>Route</th><th>Owner</th><th>Issue</th><th>Status</th></tr></thead><tbody>
-          ${att.map(s => `<tr class="click" data-job="${E(s.id)}"><td><b>#${E(s.booking)}</b><small>${s.dir}</small></td><td>${E(company(s.clientId))}</td><td>${E(s.pol.slice(2))} → ${E(s.pod.slice(2))}</td><td>${ava(s.owner)}</td><td>${[s.delayed ? 'Delayed' : '', (s.pending || []).length ? 'Waiting on client docs' : '', s.buy > s.sell ? 'Loss-making' : ''].filter(Boolean).join(' · ')}</td><td><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nothing needs attention right now.</td></tr>'}
+          ${att.map(s => `<tr class="click" data-job="${E(s.id)}"><td><b>${E(s.booking)}</b><small>${s.dir}</small></td><td>${E(company(s.clientId))}</td><td>${E(s.pol.slice(2))} → ${E(s.pod.slice(2))}</td><td>${ava(s.owner)}</td><td>${[s.delayed ? 'Delayed' : '', (s.pending || []).length ? 'Waiting on client docs' : '', s.buy > s.sell ? 'Loss-making' : ''].filter(Boolean).join(' · ')}</td><td><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nothing needs attention right now.</td></tr>'}
           </tbody></table></div></article>
-        <article class="card cash"><div class="hd"><h3>Cash position · next 14 days</h3></div>
-          <div class="line">Expected from clients <b class="num">${UI.money(inn)}</b></div><div class="bar"><i style="width:${inn / max * 100}%;background:var(--green)"></i></div>
-          <div class="line">Due to agents &amp; carriers <b class="num">${UI.money(payTotal)}</b></div><div class="bar"><i style="width:${payTotal / max * 100}%;background:var(--red)"></i></div>
-          <div class="net ${net < 0 ? 'neg' : ''}"><span>${net < 0 ? 'Cash gap' : 'Net cash in'}</span><span class="num">${net < 0 ? '−' : '+'}${UI.money(Math.abs(net))}</span></div>
-          <h3 style="margin:16px 0 6px;font-size:13px">Overdue clients</h3>
-          ${D.invoices.filter(overdue).map(v => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0"><div style="flex:1"><b style="font-weight:500">${E(company(v.clientId))}</b><small style="display:block;color:var(--red)">${E(v.id)} · overdue ${-UI.days(v.due)} days</small></div><b class="num">${UI.money(bal(v))}</b><button class="b" type="button" data-remind="${E(v.id)}">Remind</button></div>`).join('') || '<p class="muted">None 👍</p>'}
-        </article>
-      </div>
-      <div class="cols cols2">
         <article class="card"><div class="hd"><h3>New booking requests</h3><a class="link" href="#requests">All requests →</a></div>
           ${newReq.map(r => `<div class="ap"><b>${E(company(r.clientId))}</b><small>${E(DB.port(r.pol).name)} → ${E(DB.port(r.pod).name)} · ${E(r.type)} × ${E(r.qty)} · ready ${UI.short(r.ready)}</small><div class="btns"><a class="b" href="#requests">Open</a></div></div>`).join('') || '<p class="muted">No new requests.</p>'}
         </article>
         <article class="card feed"><div class="hd"><h3>Client portal activity</h3><span class="live"></span></div>
           ${D.activity.slice(0, 6).map(a => `<div class="it"><i style="background:var(--${{ green: 'green', blue: 'blue', orange: 'orange', red: 'red' }[a.c] || 'blue'})"></i><div><b>${E(a.t)}</b><small>${E(a.d)} · ${UI.ago(a.at)}</small></div></div>`).join('')}
+        </article>
+        </div>
+        <article class="card cash"><div class="hd"><h3>Cash position · next 14 days</h3></div>
+          <div class="line">Expected from clients <b class="num">${UI.money(K.inn)}</b></div><div class="bar"><i style="width:${K.inn / max * 100}%;background:var(--green)"></i></div>
+          <div class="line">Due to agents &amp; carriers <b class="num">${UI.money(K.out)}</b></div><div class="bar"><i style="width:${K.out / max * 100}%;background:var(--red)"></i></div>
+          <div class="net ${K.low < 0 ? 'neg' : ''}"><span>${K.low < 0 ? `Cash needed by ${UI.short(K.lowDay)}` : 'Client money covers every payment'}</span><span class="num">${K.low < 0 ? UI.money(-K.low) : signed(K.net)}</span></div>
+          ${K.late ? `<p class="muted cashnote">${UI.money(K.late)} overdue from clients is not counted until it arrives.</p>` : ''}
+          <h3 style="margin:16px 0 2px;font-size:13px">Day by day</h3>
+          <ul class="flow">${K.moves.map(m => `<li><span>${UI.short(m.due)}</span><span>${E(m.name)}<small>${E(m.ref)}${m.late ? ' · payment overdue' : ''}</small></span><span class="num"><b>${signed(m.amt)}</b><small class="${m.run < 0 ? 'neg' : ''}">running ${signed(m.run)}</small></span></li>`).join('') || '<li class="muted">Nothing due in the next 14 days.</li>'}</ul>
+          <h3 style="margin:16px 0 6px;font-size:13px">Overdue clients</h3>
+          ${D.invoices.filter(overdue).map(v => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0"><div style="flex:1"><b style="font-weight:500">${E(company(v.clientId))}</b><small style="display:block;color:var(--red)">${E(v.id)} · overdue ${-UI.days(v.due)} days</small></div><b class="num">${UI.money(bal(v))}</b><button class="b" type="button" data-remind="${E(v.id)}">Remind</button></div>`).join('') || '<p class="muted">None 👍</p>'}
         </article>
       </div>`;
   }
@@ -155,7 +165,7 @@
         <select class="sm" id="jo" aria-label="Owner"><option value="">All owners</option>${D.staff.map(s => `<option value="${E(s.id)}"${s.id === jobOwner ? ' selected' : ''}>${E(s.name)}</option>`).join('')}</select>
       </div>
       <div class="tbl-wrap"><table><thead><tr><th>Booking</th><th>Client</th><th>Route</th><th>Cargo</th><th>ETA</th><th>Owner</th><th class="right">Margin</th><th>Docs</th><th>Status</th></tr></thead><tbody>
-      ${list.map(s => { const m = s.sell - s.buy; return `<tr class="click" data-job="${E(s.id)}"><td><b>#${E(s.booking)}</b><small>${s.dir}</small></td><td>${E(company(s.clientId))}</td><td>${E(DB.port(s.pol).name)} → ${E(DB.port(s.pod).name)}</td><td>${E(s.type)} × ${E(s.qty)}<small>${E(s.mode)}</small></td><td>${UI.short(s.eta)}</td><td>${ava(s.owner)}</td><td class="right num ${m < 0 ? 'neg' : 'pos'}">${m < 0 ? '−' : ''}${UI.money(Math.abs(m))}</td><td>${(s.docs || []).length}/${DB.DOCS.length}${(s.pending || []).length ? ` <span class="badge pending">${s.pending.length} pending</span>` : ''}</td><td><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></td></tr>`; }).join('') || '<tr><td colspan="9" class="empty">No jobs match.</td></tr>'}
+      ${list.map(s => { const m = s.sell - s.buy; return `<tr class="click" data-job="${E(s.id)}"><td><b>${E(s.booking)}</b><small>${s.dir}</small></td><td>${E(company(s.clientId))}</td><td>${E(DB.port(s.pol).name)} → ${E(DB.port(s.pod).name)}</td><td>${E(s.type)} × ${E(s.qty)}<small>${E(s.mode)}</small></td><td>${UI.short(s.eta)}</td><td>${ava(s.owner)}</td><td class="right num ${m < 0 ? 'neg' : 'pos'}">${m < 0 ? '−' : ''}${UI.money(Math.abs(m))}</td><td>${(s.docs || []).length}/${DB.DOCS.length}${(s.pending || []).length ? ` <span class="badge pending">${s.pending.length} pending</span>` : ''}</td><td><span class="badge ${DB.status(s).key}">${DB.status(s).label}</span></td></tr>`; }).join('') || '<tr><td colspan="9" class="empty">No jobs match.</td></tr>'}
       </tbody></table></div></article>`;
     $('jq').oninput = e => { jobQ = e.target.value; const pos = e.target.selectionStart; jobs(); $('jq').focus(); $('jq').setSelectionRange(pos, pos); };
     view.querySelectorAll('[data-jf]').forEach(b => b.onclick = () => { jobFilter = b.dataset.jf; jobs(); });
@@ -168,7 +178,7 @@
     const ports = Object.keys(DB.PORTS).map(p => `<option value="${p}">${DB.port(p).name} (${p})</option>`).join('');
     const v = (k, d) => E(s ? s[k] : (r[k] != null ? r[k] : d));
     if (dlg.open) dlg.close();
-    body.innerHTML = `<form id="jf"><h2>${s ? 'Booking #' + E(s.booking) : 'New job'}</h2>
+    body.innerHTML = `<form id="jf"><h2>${s ? 'Booking ' + E(s.booking) : 'New job'}</h2>
       ${s ? `<p class="muted">${E(company(s.clientId))} · ${E(s.container)} · changes appear in the client’s portal straight away.</p>` : ''}
       <div class="row2"><div class="f"><label for="j-client">Client</label><select id="j-client" ${s ? 'disabled' : ''}>${D.clients.map(c => `<option value="${E(c.id)}">${E(c.company)}</option>`).join('')}</select></div>
         <div class="f"><label for="j-owner">Owner</label><select id="j-owner">${D.staff.map(x => `<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select></div></div>
@@ -185,18 +195,20 @@
       <div class="f"><label>Documents available to client</label><div class="docs">${DB.DOCS.map(d => `<label class="check" style="font-size:12px;width:48%"><input type="checkbox" name="jdoc" value="${E(d)}" ${s && s.docs.includes(d) ? 'checked' : ''}> ${E(d)}</label>`).join('')}</div></div>
       <div class="f"><label for="j-file">Upload a document for the client</label><div class="row2"><select id="j-ftype">${DB.DOCS.concat(['Invoice', 'Other']).map(d => `<option>${E(d)}</option>`).join('')}</select><input id="j-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.xls,.xlsx,.doc,.docx"></div><small>The client can download it from their dashboard. Upload a new file to replace the old one.</small></div>
       <div class="f"><label for="j-req">Ask the client for a document</label><input id="j-req" placeholder="e.g. Submit Packing List"><small>${s && s.pending.length ? 'Currently waiting for: ' + s.pending.map(E).join(', ') : 'Shows in their “Actions Required”.'}</small></div>
+      ${s && isAdmin ? '<details><summary>Price history</summary><div id="jLog"></div></details>' : ''}
       <div class="actions"><button class="b" type="button" id="jCancel">Cancel</button><button class="b or lg">${s ? 'Save changes' : 'Create job'}</button></div></form>`;
     if (dlg.open) dlg.close(); dlg.className = 'drawer'; dlg.showModal();
     const set = (i, val) => { if (val != null) $(i).value = val; };
     set('j-client', s ? s.clientId : r.clientId); set('j-owner', s ? s.owner : me.id); set('j-pol', s ? s.pol : r.pol || 'PKKHI'); set('j-pod', s ? s.pod : r.pod || 'AEJEA');
     set('j-dir', s ? s.dir : 'EXPORT'); set('j-mode', s ? s.mode : r.mode || 'FCL by Sea'); set('j-stage', s ? s.stage : 0);
     $('jCancel').onclick = close;
+    if (s && isAdmin) priceHistory($('jLog'), s.id);
     $('jf').onsubmit = async e => {
       e.preventDefault();
       const btn = e.target.querySelector('.or'); btn.disabled = true;
       let x;
-      try { x = s || { id: 's' + Date.now(), booking: await DB.nextBooking(), docs: [], pending: [], history: [] }; }
-      catch (err) { btn.disabled = false; UI.toast('Couldn’t get a booking number: ' + err.message); return; }
+      try { x = s || { id: 's' + Date.now(), booking: await DB.nextNumber('job'), docs: [], pending: [], history: [] }; }
+      catch (err) { btn.disabled = false; UI.toast('Couldn’t get a job number: ' + err.message); return; }
       const prevStage = s ? s.stage : -1;
       Object.assign(x, {
         clientId: s ? s.clientId : $('j-client').value, owner: $('j-owner').value, pol: $('j-pol').value, pod: $('j-pod').value, dir: $('j-dir').value,
@@ -207,8 +219,8 @@
       });
       const req = $('j-req').value.trim(); if (req && !x.pending.includes(req)) x.pending.push(req);
       if (!s) { D.shipments.push(x); if (fromReq) fromReq.status = 'Booked'; }
-      if (x.stage !== prevStage) DB.log(`#${x.booking} → ${DB.STAGES[x.stage]}`, `${company(x.clientId)} · updated by ${me.name}`, 'blue');
-      if (x.buy > x.sell && x.sell > 0 && !D.approvals.some(a => a.ref === x.id && a.status === 'Pending')) D.approvals.push({ id: 'a' + Date.now(), ref: x.id, title: `Loss-making job #${x.booking}`, detail: `${me.name} · ${company(x.clientId)} · sell ${UI.money(x.sell)} vs buy ${UI.money(x.buy)}`, status: 'Pending' });
+      if (x.stage !== prevStage) DB.log(`${x.booking} → ${DB.STAGES[x.stage]}`, `${company(x.clientId)} · updated by ${me.name}`, 'blue');
+      if (x.buy > x.sell && x.sell > 0 && !D.approvals.some(a => a.ref === x.id && a.status === 'Pending')) D.approvals.push({ id: 'a' + Date.now(), ref: x.id, title: `Loss-making job ${x.booking}`, detail: `${me.name} · ${company(x.clientId)} · sell ${UI.money(x.sell)} vs buy ${UI.money(x.buy)}`, status: 'Pending' });
       const file = $('j-file').files[0];
       if (file) {
         if (file.size > 10 * 1024 * 1024) { btn.disabled = false; UI.toast('That file is over 10 MB.'); return; }
@@ -216,10 +228,11 @@
         try { await DB.uploadDoc(x, $('j-ftype').value, file, null, false); }
         catch (err) { btn.disabled = false; UI.toast('Upload failed: ' + err.message); return; }
       }
-      DB.save(); close(); UI.toast(s ? 'Saved — the client sees the update now.' : `Job #${x.booking} created.`); route();
+      DB.save(); close(); UI.toast(s ? 'Saved — the client sees the update now.' : `Job ${x.booking} created.`); route();
     };
   }
-  dlg.addEventListener('close', () => { dlg.className = ''; });
+  // Leaves the style alone when another dialog has already opened in its place.
+  dlg.addEventListener('close', () => { if (!dlg.open) dlg.className = ''; });
 
   /* ---------- requests ---------- */
   function requests() {
@@ -323,35 +336,207 @@
 
   /* ---------- finance ---------- */
   function finance() {
-    const inv = D.invoices.slice().sort((a, b) => a.due.localeCompare(b.due));
-    view.innerHTML = `<article class="card"><div class="hd"><h3>Client receivables</h3><button class="b gb" type="button" id="newInv">${I('plus')} New invoice</button></div>
+    const inv = D.invoices.slice().sort((a, b) => (bal(a) <= 0) - (bal(b) <= 0) || a.due.localeCompare(b.due));
+    view.innerHTML = `<article class="card"><div class="hd"><h3>Client receivables</h3><div class="btns">${isAdmin ? `<button class="b" type="button" id="invSet">${I('gear')} Invoice settings</button>` : ''}<button class="b gb" type="button" id="newInv">${I('plus')} New invoice</button></div></div>
       <div class="tbl-wrap"><table><thead><tr><th>Invoice</th><th>Client</th><th>Booking</th><th class="right">Amount</th><th class="right">Received</th><th class="right">Balance</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
       ${inv.map(v => { const s = DB.shipment(v.shipmentId), b = bal(v), st = b <= 0 ? ['paid', 'Paid'] : overdue(v) ? ['overdue', `Overdue ${-UI.days(v.due)}d`] : v.paid ? ['due', 'Advance paid'] : ['due', 'Unpaid'];
-        return `<tr><td><b>${E(v.id)}</b></td><td>${E(company(v.clientId))}</td><td>#${E(s ? s.booking : '')}</td><td class="right num">${UI.money(v.amount)}</td><td class="right num">${UI.money(v.paid)}</td><td class="right num"><b>${UI.money(b)}</b></td><td>${UI.short(v.due)}</td><td><span class="badge ${st[0]}">${st[1]}</span></td><td class="right" style="white-space:nowrap">${b > 0 ? `<button class="b" type="button" data-remind="${E(v.id)}">Remind</button> <button class="b or" type="button" data-recv="${E(v.id)}">Record payment</button>` : ''}</td></tr>`; }).join('')}
+        return `<tr><td><b>${E(v.id)}</b></td><td>${E(company(v.clientId))}</td><td>${E(s ? s.booking : '')}</td><td class="right num">${UI.money(v.amount)}</td><td class="right num">${UI.money(v.paid)}</td><td class="right num"><b>${UI.money(b)}</b>${v.doc && b > 0 ? `<small>${owedPkr(v)}</small>` : ''}</td><td>${UI.short(v.due)}</td><td><span class="badge ${st[0]}">${st[1]}</span></td><td class="right" style="white-space:nowrap">${v.doc ? `<button class="b" type="button" data-view="${E(v.id)}">View</button> ` : ''}${b > 0 ? `<button class="b" type="button" data-remind="${E(v.id)}">Remind</button> <button class="b or" type="button" data-recv="${E(v.id)}">Record payment</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div></article>
       <article class="card" style="margin-top:12px"><div class="hd"><h3>Agent &amp; carrier payables</h3><button class="b gb" type="button" id="newAp">${I('plus')} New payable</button></div>
       <div class="tbl-wrap"><table><thead><tr><th>Ref</th><th>Agent</th><th>Booking</th><th class="right">Amount</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
-      ${D.payables.slice().sort((a, b) => a.due.localeCompare(b.due)).map(p => { const s = DB.shipment(p.shipmentId); return `<tr><td><b>${E(p.id)}</b></td><td>${E(p.agent)}</td><td>#${E(s ? s.booking : '')}</td><td class="right num">${UI.money(p.amount)}</td><td>${UI.short(p.due)}</td><td><span class="badge ${p.status === 'Paid' ? 'paid' : p.status === 'Awaiting approval' ? 'requested' : 'sent'}">${E(p.status)}</span></td><td class="right">${p.status !== 'Paid' && isAdmin ? `<button class="b" type="button" data-paid="${E(p.id)}">Mark paid</button>` : ''}</td></tr>`; }).join('')}
-      </tbody></table></div></article>`;
+      ${D.payables.slice().sort((a, b) => (a.status === 'Paid') - (b.status === 'Paid') || a.due.localeCompare(b.due)).map(p => { const s = DB.shipment(p.shipmentId); return `<tr><td><b>${E(p.id)}</b></td><td>${E(p.agent)}</td><td>${E(s ? s.booking : '')}</td><td class="right num">${UI.money(p.amount)}</td><td>${UI.short(p.due)}</td><td><span class="badge ${p.status === 'Paid' ? 'paid' : p.status === 'Awaiting approval' ? 'requested' : 'sent'}">${E(p.status)}</span></td><td class="right">${p.status !== 'Paid' && isAdmin ? `<button class="b" type="button" data-paid="${E(p.id)}">Mark paid</button>` : ''}</td></tr>`; }).join('')}
+      </tbody></table></div></article>
+      ${isAdmin ? `<article class="card" style="margin-top:12px"><div class="hd"><h3>Price changes</h3></div><p class="muted" style="margin:-4px 0 12px">Every change to a price, payment or bank detail, and who made it. Only admins see this, and nobody can edit it here.</p><div id="fLog"></div></article>` : ''}`;
     financeForms();
+    if (isAdmin) priceHistory($('fLog'));
+  }
+
+  /* Who changed which price. `jobId` limits it to one job. */
+  const FIELD = { sell: 'Selling price', buy: 'Buying price', amount: 'Amount', paid: 'Received', due: 'Due date', doc: 'Charges or details', bank: 'Bank details', status: 'Status', agent: 'Agent', id: 'Number' };
+  async function priceHistory(el, jobId) {
+    let rows;
+    try { rows = await DB.priceHistory(jobId); } catch (e) { el.innerHTML = '<p class="muted">Couldn’t load the history.</p>'; return; }
+    const val = (r, x) => x == null || x === '' ? '—' : ['sell', 'buy', 'amount', 'paid'].includes(r.field) ? '$' + Number(x).toLocaleString('en-US') : r.field === 'due' ? UI.short(x) : E(x);
+    const what = r => r.field === 'doc' ? 'edited' : r.field === 'bank' ? 'changed' : `${val(r, r.old)} → <b>${val(r, r.new)}</b>`;
+    el.innerHTML = rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>When</th><th>Who</th>${jobId ? '' : '<th>What</th>'}<th>Change</th></tr></thead><tbody>${rows.map(r => `<tr><td>${E(new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td><td>${E(r.name)}</td>${jobId ? '' : `<td>${E(r.kind)}${r.ref === 'company' ? '' : ' ' + E(r.ref)}</td>`}<td>${FIELD[r.field] || E(r.field)}: ${what(r)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No changes yet.</p>';
+  }
+
+  /* Invoices are billed in PKR but tracked in USD, like jobs and agent payments, at the invoice's own exchange rate. */
+  const owedPkr = v => Invoice.pkr(Math.round(bal(v) * v.doc.ex));
+
+  function recvBox(v) {
+    const inPkr = !!v.doc, owed = inPkr ? Math.round(bal(v) * v.doc.ex) : bal(v);
+    open(`<form id="rf"><h2>Record payment · ${E(v.id)}</h2><p class="muted">${E(company(v.clientId))} · balance ${inPkr ? owedPkr(v) + ` (${UI.money(bal(v))})` : UI.money(owed)}</p>
+      <div class="f"><label for="r-amt">Amount received ${inPkr ? 'PKR' : '$'}</label><input id="r-amt" type="number" inputmode="decimal" min="0.01" step="0.01" max="${owed}" value="${owed}" required></div>
+      <div class="actions"><button class="b" type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="b or lg">Save</button></div></form>`);
+    $('rf').onsubmit = ev => {
+      ev.preventDefault();
+      const got = +$('r-amt').value;
+      v.paid = got >= owed ? v.amount : Math.min(v.amount, Math.round((v.paid + (inPkr ? got / v.doc.ex : got)) * 100) / 100);
+      DB.log(`${company(v.clientId)} paid ${inPkr ? Invoice.pkr(got) : UI.money(got)}`, v.id, 'green'); close(); UI.toast('Payment recorded. The client sees it now.'); route();
+    };
+  }
+
+  function viewInvoice(v) {
+    open(`<div class="in"><h2>Invoice ${E(v.id)}</h2><div class="btns"><button class="b or" type="button" id="iv-pdf">${I('dl')} Download PDF</button><button class="b" type="button" id="iv-edit">${I('edit')} Edit</button></div>
+      <div class="paper">${Invoice.svg(v.id, v.doc)}</div></div>`);
+    dlg.className = 'wide';
+    $('iv-pdf').onclick = e => Invoice.download(v.id, v.doc, e.currentTarget);
+    $('iv-edit').onclick = () => invoiceForm(v);
+  }
+
+  const CHARGES = ['OCEAN FREIGHT', 'AIR FREIGHT', 'ROAD FREIGHT', 'HEAVY LOAD SURCHARGE', 'DOCUMENTATION', 'TERMINAL HANDLING', 'CUSTOMS CLEARANCE', 'TRANSPORTATION', 'DEMURRAGE', 'INSURANCE'];
+  function invoiceForm(v) {
+    const lastEx = (D.invoices.filter(x => x.doc).sort((a, b) => b.issued.localeCompare(a.issued))[0] || { doc: {} }).doc.ex || '';
+    const port = c => { const p = DB.port(c); return [p.name, p.country].filter(Boolean).join(', ').toUpperCase(); };
+    const fromJob = s => {
+      const co = company(s.clientId).toUpperCase(), size = (String(s.type).match(/^(\d+)ft/) || [])[1], q = size ? s.qty + 'X' + size : String(s.qty);
+      const old = (D.invoices.find(x => x.shipmentId === s.id && x.doc) || {}).doc || {};
+      return Object.assign({ billTo: co, party: co, agent: '', rep: '', mbl: '', hbl: '', carrier: '', commodity: '', nw: '', gw: '' },
+        Object.fromEntries(['billTo', 'party', 'agent', 'rep', 'mbl', 'hbl', 'carrier', 'commodity', 'nw', 'gw'].filter(k => old[k]).map(k => [k, old[k]])),
+        { job: s.booking, file: '', vessel: (s.vessel || '').replace(' · ', ' / '), arrival: s.eta || '', jobDate: '', pol: port(s.pol), pod: port(s.pod), dest: port(s.pod), qty: q, containers: s.container || '' },
+        { cur: 'USD', ex: lastEx, date: today(), discount: 0, advance: 0, lines: [{ d: /Air/.test(s.mode) ? 'AIR FREIGHT' : /Road/.test(s.mode) ? 'ROAD FREIGHT' : 'OCEAN FREIGHT', q, r: s.sell ? Math.round(s.sell / s.qty * 100) / 100 : '', c: 'USD', x: lastEx, t: 0 }] });
+    };
+    const ships = D.shipments.slice().sort((a, b) => (a.stage >= 6) - (b.stage >= 6) || b.booking.localeCompare(a.booking));
+    let doc = v ? JSON.parse(JSON.stringify(v.doc)) : fromJob(ships[0]);
+    const auto = v ? v.id : DB.peekNumber('invoice');
+    const F = (k, label, o = {}) => `<div class="f"><label for="n-${k}">${label}</label>${o.area ? `<textarea id="n-${k}" data-k="${k}" rows="2">${E(doc[k])}</textarea>` : `<input id="n-${k}" data-k="${k}" value="${E(doc[k])}"${o.attr ? ' ' + o.attr : ''}>`}</div>`;
+    const MONEY = 'type="number" inputmode="decimal" min="0" step="any"';
+    const due = v ? v.due : '';
+    open(`<form id="nf"><h2>${v ? 'Edit invoice' : 'New invoice'}</h2>
+      <div class="row2"><div class="f"><label for="n-ship">Job</label><select id="n-ship" ${v ? 'disabled' : ''}>${ships.map(s => `<option value="${E(s.id)}"${v && v.shipmentId === s.id ? ' selected' : ''}>${E(s.booking)} · ${E(company(s.clientId))}</option>`).join('')}</select></div>
+        <div class="f"><label for="n-id">Invoice no.</label><input id="n-id" required value="${E(auto)}" ${v ? 'disabled' : ''}>${v ? '' : '<small>Given automatically. Change it only if you need to.</small>'}</div></div>
+      <div id="n-rest"></div>
+      <datalist id="n-heads">${CHARGES.map(c => `<option value="${c}">`).join('')}</datalist>
+      <div class="actions"><button class="b" type="button" id="n-cancel">Cancel</button><button class="b or lg">${v ? 'Save changes' : 'Create invoice'}</button></div></form>`);
+    dlg.className = 'wide';
+    const rest = $('n-rest');
+    const draw = () => {
+      const keepDue = $('n-due') ? $('n-due').value : due;
+      rest.innerHTML = `<div class="row2">${F('date', 'Invoice date', { attr: 'type="date" required' })}<div class="f"><label for="n-due">Payment due</label><input id="n-due" type="date" required value="${E(keepDue)}"></div></div>
+        <div class="row2">${F('billTo', 'Invoice to', { area: 1 })}${F('party', 'Shipper / consignee', { area: 1 })}</div>
+        <details class="more"><summary>Shipment details</summary>
+          <div class="row2">${F('mbl', 'MBL')}${F('hbl', 'HBL')}</div><div class="row2">${F('vessel', 'Vessel / voyage')}${F('carrier', 'Carrier')}</div>
+          <div class="row2">${F('pol', 'Port of loading')}${F('pod', 'Port of discharge')}</div><div class="row2">${F('dest', 'Destination port')}${F('arrival', 'Arrival date', { attr: 'type="date"' })}</div>
+          <div class="row2">${F('commodity', 'Commodity')}${F('qty', 'Quantity')}</div><div class="row2">${F('nw', 'Net weight')}${F('gw', 'Gross weight')}</div>
+          ${F('containers', 'Container numbers', { area: 1 })}<div class="row2">${F('agent', 'Clearing agent')}${F('rep', 'Sales rep')}</div>
+          <div class="row2">${F('file', 'File job no.', { attr: 'placeholder="Same as invoice no."' })}${F('jobDate', 'Job date', { attr: 'type="date"' })}</div></details>
+        ${F('ex', 'Exchange rate (PKR for 1 USD)', { attr: MONEY + ' required' })}
+        <h3>Charges</h3><div id="n-lines"></div>
+        <button class="b" type="button" id="n-add">${I('plus')} Add charge</button>
+        <div class="row2">${F('discount', 'Discount (PKR)', { attr: MONEY })}${v ? '' : F('advance', 'Advance already received (PKR)', { attr: MONEY })}</div>
+        <dl class="sum" id="n-sum"></dl>`;
+      $('n-add').onclick = () => { doc.lines.push({ d: '', q: 1, r: '', c: 'USD', x: doc.ex, t: 0 }); lines(); body.querySelector(`#l-d-${doc.lines.length - 1}`).focus(); };
+      lines();
+    };
+    const lines = () => {
+      $('n-lines').innerHTML = doc.lines.map((l, i) => { const f = (k, label, attr) => `<div class="f f-${k}"><label for="l-${k}-${i}">${label}</label><input id="l-${k}-${i}" data-i="${i}" data-lk="${k}" value="${E(l[k])}" ${attr}></div>`;
+        return `<fieldset class="ln"><legend class="sr">Charge ${i + 1}</legend>${f('d', 'Charge', 'list="n-heads" required')}${f('q', 'Quantity', 'required placeholder="3X20"')}${f('r', 'Rate', MONEY + ' required')}
+          <div class="f f-c"><label for="l-c-${i}">Currency</label><select id="l-c-${i}" data-i="${i}" data-lk="c"><option${l.c === 'USD' ? ' selected' : ''}>USD</option><option${l.c === 'PKR' ? ' selected' : ''}>PKR</option></select></div>
+          ${f('x', 'Ex rate', MONEY + (l.c === 'PKR' ? ' disabled' : ' required'))}${f('t', 'Tax %', MONEY)}<div class="tot"><small>Total PKR</small><b class="num" data-tot="${i}"></b></div>
+          <button class="ib" type="button" data-rm="${i}" aria-label="Remove charge ${i + 1}"${doc.lines.length < 2 ? ' disabled' : ''}>×</button></fieldset>`; }).join('');
+      sum();
+    };
+    const sum = () => {
+      const T = Invoice.calc(doc);
+      T.lines.forEach((l, i) => { body.querySelector(`[data-tot="${i}"]`).textContent = Invoice.num(l.total); });
+      $('n-sum').innerHTML = [['Total excluding tax', T.net], ['Sales tax', T.tax], ['Discount', -(+doc.discount || 0)], ...(+doc.advance ? [['Advance received', -doc.advance]] : []), ['Balance PKR', T.balance]].map(([k, n]) => `<div><dt>${k}</dt><dd class="num">${n < 0 ? '−' : ''}${Invoice.num(Math.abs(n))}</dd></div>`).join('') + `<div class="muted"><dt>Invoice value in USD</dt><dd class="num">${Invoice.num(T.usd)}</dd></div>`;
+    };
+    rest.oninput = e => {
+      const d = e.target.dataset, val = e.target.value;
+      if (d.k === 'ex') { doc.lines.forEach((l, i) => { if (String(l.x) === String(doc.ex)) { l.x = val; $('l-x-' + i).value = val; } }); doc.ex = val; }
+      else if (d.k) doc[d.k] = val;
+      else if (d.lk) { doc.lines[d.i][d.lk] = val; if (d.lk === 'c') return lines(); }
+      sum();
+    };
+    rest.onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { doc.lines.splice(b.dataset.rm, 1); lines(); } };
+    if (!v) $('n-ship').onchange = e => { doc = fromJob(DB.shipment(e.target.value)); draw(); };
+    $('n-cancel').onclick = close;
+    draw();
+    $('nf').onsubmit = async ev => {
+      ev.preventDefault();
+      ['ex', 'discount', 'advance'].forEach(k => { doc[k] = +doc[k] || 0; });
+      doc.lines.forEach(l => { l.r = +l.r || 0; l.x = +l.x || 0; l.t = +l.t || 0; });
+      doc.company = v ? doc.company : D.company;
+      const T = Invoice.calc(doc), bad = doc.lines.findIndex(l => !Invoice.count(l.q));
+      if (bad >= 0) { UI.toast('Start the quantity with a number, e.g. 1 or 3X20.'); $('l-q-' + bad).focus(); return; }
+      if (!doc.ex || doc.lines.some(l => l.c === 'USD' && !l.x)) { UI.toast('Enter the exchange rate.'); return; }
+      if (T.due <= 0) { UI.toast('The invoice total must be more than zero.'); return; }
+      if (T.balance < 0) { UI.toast('The advance is more than the invoice total.'); return; }
+      if (v && T.usd < v.paid) { UI.toast(`${UI.money(v.paid)} is already received, so the invoice can’t be lower than that.`); return; }
+      const btn = ev.target.querySelector('.or'); btn.disabled = true;
+      let inv = v;
+      if (v) Object.assign(v, { amount: T.usd, due: $('n-due').value, issued: doc.date, doc });
+      else {
+        const typed = $('n-id').value.trim(), s = DB.shipment($('n-ship').value); let id = typed;
+        if (typed === auto) { try { id = await DB.nextNumber('invoice'); } catch (err) { btn.disabled = false; UI.toast('Couldn’t get an invoice number: ' + err.message); return; } }
+        else if (D.invoices.some(x => x.id === typed)) { btn.disabled = false; UI.toast('That invoice number already exists.'); return; }
+        inv = { id, clientId: s.clientId, shipmentId: s.id, amount: T.usd, paid: Math.min(T.usd, Math.round(doc.advance / doc.ex * 100) / 100), due: $('n-due').value, issued: doc.date, doc };
+        D.invoices.push(inv);
+        DB.log(`Invoice ${id} created`, `${company(s.clientId)} · by ${me.name}`, 'blue');
+      }
+      route(); viewInvoice(inv); UI.toast(v ? 'Invoice updated.' : `Invoice ${inv.id} created. The client sees it now.`);
+    };
+  }
+
+  function invoiceSettings() {
+    const c = D.company, N = D.numbering;
+    const f = (k, l, area) => `<div class="f"><label for="c-${k}">${l}</label>${area ? `<textarea id="c-${k}" rows="${area}">${E(c[k])}</textarea>` : `<input id="c-${k}" value="${E(c[k])}">`}</div>`;
+    const num = (k, l) => `<h3>${l}</h3><div class="row2"><div class="f"><label for="q-${k}-p">Pattern</label><input id="q-${k}-p" value="${E(N[k].pattern)}" required></div>
+        <div class="row2 keep"><div class="f"><label for="q-${k}-n">Next no.</label><input id="q-${k}-n" type="number" min="1" value="${N[k].monthly && N[k].period !== today().slice(0, 7) ? 1 : E(N[k].next)}" required></div><div class="f"><label for="q-${k}-d">Digits</label><input id="q-${k}-d" type="number" min="1" max="6" value="${E(N[k].digits)}" required></div></div></div>
+      <label class="check"><input type="checkbox" id="q-${k}-m" ${N[k].monthly ? 'checked' : ''}> Start again from 1 every month</label><p class="muted">Next one: <b id="q-${k}-x"></b></p>`;
+    open(`<form id="sf2"><h2>Invoice settings</h2>
+      ${num('job', 'Job numbers')}${num('invoice', 'Invoice numbers')}<p class="muted">{MM} is the month, {YY} the year and {N} the running number.</p>
+      <h3>Printed on every new invoice</h3>${f('name', 'Company name')}${f('address', 'Address', 2)}<div class="row2">${f('tel', 'Phone')}${f('mail', 'Email')}</div>${f('ntn', 'NTN')}${f('bank', 'Bank details', 5)}${f('notes', 'Notes', 5)}
+      <div class="actions"><button class="b" type="button" id="s-cancel">Cancel</button><button class="b or lg">Save</button></div></form>`);
+    const read = k => ({ pattern: $(`q-${k}-p`).value.trim(), next: +$(`q-${k}-n`).value, digits: +$(`q-${k}-d`).value, monthly: $(`q-${k}-m`).checked });
+    const show = () => ['job', 'invoice'].forEach(k => { const q = read(k); $(`q-${k}-x`).textContent = DB.formatNumber(q.pattern, q.digits, q.next); });
+    show(); $('sf2').oninput = show; $('s-cancel').onclick = close;
+    $('sf2').onsubmit = async e => {
+      e.preventDefault();
+      const nums = { job: read('job'), invoice: read('invoice') };
+      for (const q of Object.values(nums)) {
+        if (!q.pattern.includes('{N}') || !/^[\w-]+$/.test(q.pattern.replace(/\{(MM|YY|N)\}/g, ''))) { UI.toast('A pattern needs {N}, and can only use letters, numbers and dashes around it.'); return; }
+        if (q.monthly && !(q.pattern.includes('{MM}') && q.pattern.includes('{YY}'))) { UI.toast('Restarting every month needs {MM} and {YY} in the pattern, so numbers don’t repeat.'); return; }
+      }
+      const co = Object.fromEntries(['name', 'address', 'tel', 'mail', 'ntn', 'bank', 'notes'].map(k => [k, $('c-' + k).value.trim()]));
+      try { await DB.saveInvoiceSettings(co, nums); close(); UI.toast('Saved. New invoices use these details.'); route(); }
+      catch (err) { UI.toast('Couldn’t save: ' + err.message); }
+    };
+  }
+
+  /* The portal can't send messages itself, so staff send the reminder from their own WhatsApp or email. */
+  function remindBox(v) {
+    const s = DB.shipment(v.shipmentId), late = overdue(v);
+    const msg = `Dear ${company(v.clientId)} team,\n\nA reminder that ${v.doc ? `${owedPkr(v)} (${UI.money(bal(v))})` : UI.money(bal(v))} is ${late ? 'overdue' : 'due'} on invoice ${v.id}${s ? ` (booking ${s.booking})` : ''}. The due date ${late ? 'was' : 'is'} ${UI.short(v.due)}.\n\nPlease share the payment confirmation once it is sent.\n\nThank you,\n${me.name}\nRoyal Ocean Shipping & Logistics`;
+    open(`<div class="in"><h2>Remind ${E(company(v.clientId))}</h2><p class="muted">${E(v.id)} · ${UI.money(bal(v))} · ${late ? `${-UI.days(v.due)} days overdue` : 'due ' + UI.short(v.due)}</p>
+      <div class="f"><label for="rm-msg">Message</label><textarea id="rm-msg" rows="10">${E(msg)}</textarea></div>
+      <div class="actions"><button class="b" type="button" id="rm-copy">Copy message</button><a class="b or lg" id="rm-wa" target="_blank" rel="noopener">Open in WhatsApp</a></div></div>`);
+    const link = () => { $('rm-wa').href = 'https://wa.me/?text=' + encodeURIComponent($('rm-msg').value); };
+    link(); $('rm-msg').oninput = link;
+    const note = () => DB.log('Payment reminder prepared', `${company(v.clientId)} · ${v.id}`, 'orange');
+    $('rm-wa').addEventListener('click', note);
+    $('rm-copy').onclick = () => navigator.clipboard.writeText($('rm-msg').value).then(() => { note(); UI.toast('Copied. Paste it to the client.'); }, () => UI.toast('Select the text and copy it manually.'));
+  }
+
+  function payBox(p) {
+    const s = DB.shipment(p.shipmentId), inv = D.invoices.filter(v => s && v.shipmentId === s.id), owed = inv.reduce((n, v) => n + bal(v), 0), got = inv.reduce((n, v) => n + v.paid, 0);
+    open(`<div class="in"><h2>Mark ${UI.money(p.amount)} as paid?</h2><p class="muted">${E(p.agent)} · ${E(p.id)} · due ${UI.short(p.due)}</p>
+      ${p.status === 'Awaiting approval' ? '<div class="note warn">This payment is still waiting for approval. Marking it paid also approves it.</div>' : ''}
+      ${inv.length ? `<div class="note">Booking ${E(s.booking)}: the client has paid <b>${UI.money(got)}</b> and still owes <b>${UI.money(owed)}</b>.</div>` : ''}
+      <div class="actions"><button class="b" type="button" id="py-no">Cancel</button><button class="b or lg" type="button" id="py-yes">Mark as paid</button></div></div>`);
+    $('py-no').onclick = close;
+    $('py-yes').onclick = () => {
+      p.status = 'Paid';
+      D.approvals.filter(a => a.ref === p.id && a.status === 'Pending').forEach(a => { a.status = 'Approved'; });
+      DB.log(`Agent paid ${UI.money(p.amount)}`, p.agent, 'green'); close(); UI.toast('Payment recorded.'); route();
+    };
   }
 
   function financeForms() {
-    const shipOpts = D.shipments.slice().sort((a, b) => b.booking.localeCompare(a.booking)).map(x => `<option value="${E(x.id)}">#${E(x.booking)} · ${E(company(x.clientId))}</option>`).join('');
-    $('newInv').onclick = () => {
-      open(`<form id="if"><h2>New invoice</h2>
-        <div class="row2"><div class="f"><label for="i-id">Invoice no.</label><input id="i-id" required placeholder="INV-1150"></div><div class="f"><label for="i-ship">Booking</label><select id="i-ship" required>${shipOpts}</select></div></div>
-        <div class="row2"><div class="f"><label for="i-amt">Amount $</label><input id="i-amt" type="number" min="0" step="0.01" required></div><div class="f"><label for="i-paid">Advance already received $</label><input id="i-paid" type="number" min="0" step="0.01" value="0"></div></div>
-        <div class="f"><label for="i-due">Balance due date</label><input id="i-due" type="date" required></div>
-        <div class="actions"><button class="b" type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="b or lg">Create invoice</button></div></form>`);
-      $('if').onsubmit = ev => {
-        ev.preventDefault();
-        const id = $('i-id').value.trim(), sh = DB.shipment($('i-ship').value);
-        if (D.invoices.some(v => v.id === id)) { UI.toast('That invoice number already exists.'); return; }
-        D.invoices.push({ id, clientId: sh.clientId, shipmentId: sh.id, amount: +$('i-amt').value, paid: Math.min(+$('i-paid').value || 0, +$('i-amt').value), due: $('i-due').value, issued: today() });
-        close(); UI.toast('Invoice created — the client sees it now. Upload the PDF from the job.'); route();
-      };
-    };
+    const shipOpts = D.shipments.slice().sort((a, b) => b.booking.localeCompare(a.booking)).map(x => `<option value="${E(x.id)}">${E(x.booking)} · ${E(company(x.clientId))}</option>`).join('');
+    $('newInv').onclick = () => { if (D.shipments.length) invoiceForm(null); else UI.toast('Create a job first.'); };
+    if (isAdmin) $('invSet').onclick = invoiceSettings;
     $('newAp').onclick = () => {
       open(`<form id="pf"><h2>New agent / carrier payable</h2>
         <div class="row2"><div class="f"><label for="p-id">Reference</label><input id="p-id" required placeholder="AP-320"></div><div class="f"><label for="p-ship">Booking</label><select id="p-ship">${shipOpts}</select></div></div>
@@ -364,19 +549,37 @@
         const id = $('p-id').value.trim(); if (D.payables.some(p => p.id === id)) { UI.toast('That reference already exists.'); return; }
         const needs = $('p-appr').checked, sh = DB.shipment($('p-ship').value);
         D.payables.push({ id, agent: $('p-agent').value.trim(), shipmentId: sh ? sh.id : null, amount: +$('p-amt').value, due: $('p-due').value, status: needs ? 'Awaiting approval' : 'Scheduled' });
-        if (needs) D.approvals.push({ id: 'a' + Date.now(), ref: id, title: `Agent payment ${UI.money(+$('p-amt').value)} — ${$('p-agent').value.trim()}`, detail: `${me.name} · ${sh ? 'Booking #' + sh.booking : ''} · ref ${id}`, status: 'Pending' });
+        if (needs) D.approvals.push({ id: 'a' + Date.now(), ref: id, title: `Agent payment ${UI.money(+$('p-amt').value)} — ${$('p-agent').value.trim()}`, detail: `${me.name} · ${sh ? 'Booking ' + sh.booking : ''} · ref ${id}`, status: 'Pending' });
         close(); UI.toast('Payable added.'); route();
       };
     };
   }
 
   /* ---------- team ---------- */
+  function staffBox(s) {
+    open(`<div class="in"><h2>${E(s.name)}</h2><p class="muted">${E(s.email)}</p>
+      <div class="note"><b>Forgot their password or lost their phone?</b> This gives them a new temporary password and lets them set up two-step sign-in again.</div>
+      <div class="actions"><button class="b" type="button" id="st-reset">Reset login</button></div>
+      <div class="note warn" style="margin-top:14px"><b>Left the company?</b> Removing the login stops their access straight away. Their name stays in the price history.</div>
+      <div class="f"><label for="st-to">Give their jobs and clients to</label><select id="st-to">${D.staff.filter(x => x.id !== s.id).map(x => `<option value="${E(x.id)}" ${x.id === me.id ? 'selected' : ''}>${E(x.name)}</option>`).join('')}</select></div>
+      <label class="check"><input type="checkbox" id="st-sure"> Yes, remove ${E(s.name)}</label>
+      <div class="actions"><button class="b danger" type="button" id="st-del" disabled>Remove login</button></div></div>`);
+    $('st-sure').onchange = e => $('st-del').disabled = !e.target.checked;
+    const run = (b, action, p, done) => b.onclick = async () => { b.disabled = true; try { const r = await DB.userAdmin(action, Object.assign({ userId: s.id }, p())); done(r); route(); } catch (err) { b.disabled = false; UI.toast(err.message); } };
+    run($('st-reset'), 'reset_staff', () => ({}), r => staffLogin(s, r.tempPassword));
+    run($('st-del'), 'remove_staff', () => ({ to: $('st-to').value }), () => { close(); UI.toast(`${s.name} no longer has access.`); });
+  }
+  const staffLogin = (p, pw) => open(`<div class="in"><h2>Login ready for ${E(p.name)}</h2><div class="note warn">Copy this now — it is not shown again.</div><div class="secret">Sign in: ${E(portalUrl())}?staff
+Email: ${E(p.email)}
+Temporary password: ${E(pw)}</div></div>`);
+
   function team() {
     view.innerHTML = `<article class="card"><div class="hd"><h3>Team &amp; roles</h3>${isAdmin ? `<button class="b gb" type="button" id="newStaff">${I('plus')} Add team member</button>` : ''}</div>
-      <div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th class="right">Open jobs</th><th>Clients managed</th></tr></thead><tbody>
-      ${D.staff.map(s => `<tr><td>${ava(s.id)}<small style="margin-left:30px">${E(s.title)}</small></td><td>${E(s.email)}</td><td><span class="badge ${s.role === 'admin' ? 'quoted' : 'done'}">${s.role === 'admin' ? 'Admin' : 'Staff'}</span></td><td class="right">${active().filter(x => x.owner === s.id).length}</td><td>${D.clients.filter(c => c.manager === s.id).map(c => E(c.company)).join(', ') || '—'}</td></tr>`).join('')}
+      <div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th class="right">Open jobs</th><th>Clients managed</th>${isAdmin ? '<th></th>' : ''}</tr></thead><tbody>
+      ${D.staff.map(s => `<tr><td>${ava(s.id)}<small style="margin-left:30px">${E(s.title)}</small></td><td>${E(s.email)}</td><td><span class="badge ${s.role === 'admin' ? 'quoted' : 'done'}">${s.role === 'admin' ? 'Admin' : 'Staff'}</span></td><td class="right">${active().filter(x => x.owner === s.id).length}</td><td>${D.clients.filter(c => c.manager === s.id).map(c => E(c.company)).join(', ') || '—'}</td>${isAdmin ? `<td class="right">${s.id === me.id ? '' : `<button class="b" type="button" data-staff="${E(s.id)}">Manage</button>`}</td>` : ''}</tr>`).join('')}
       </tbody></table></div>
-      <div class="cols cols2"><div class="note"><b>Staff</b> can manage jobs, documents, booking requests and create client logins.</div><div class="note warn"><b>Admin</b> can also approve quotes and payments, record agent payments, and suspend or delete client logins.</div></div></article>`;
+      <div class="cols cols2"><div class="note"><b>Staff</b> can manage jobs, documents, booking requests and create client logins.</div><div class="note warn"><b>Admin</b> can also approve quotes and payments, record agent payments, and suspend or delete client logins, and reset or remove staff logins.</div></div></article>`;
+    view.querySelectorAll('[data-staff]').forEach(b => b.onclick = () => staffBox(DB.staff(b.dataset.staff)));
     if (isAdmin) $('newStaff').onclick = () => {
       open(`<form id="sf"><h2>Add team member</h2>
         <div class="row2"><div class="f"><label for="s-name">Name</label><input id="s-name" required></div><div class="f"><label for="s-email">Work email</label><input id="s-email" type="email" required placeholder="name@royalosl.com"></div></div>
@@ -387,9 +590,7 @@
         const p = { name: $('s-name').value.trim(), email: $('s-email').value.trim().toLowerCase(), title: $('s-title').value.trim(), role: $('s-role').value };
         try {
           const r = await DB.userAdmin('create_staff', p);
-          open(`<div class="in"><h2>Login ready for ${E(p.name)}</h2><div class="note warn">Copy this now — it is not shown again.</div><div class="secret">Sign in: ${E(portalUrl())}?staff
-Email: ${E(p.email)}
-Temporary password: ${E(r.tempPassword)}</div></div>`);
+          staffLogin(p, r.tempPassword);
           route();
         } catch (err) { UI.toast(err.message); }
       };
@@ -401,11 +602,19 @@ Temporary password: ${E(r.tempPassword)}</div></div>`);
     DB.save();
     const k = (location.hash || '#overview').slice(1);
     const fn = { overview, jobs, requests, clients, finance, team }[k] || overview;
-    nav(fn === overview ? 'overview' : k);
+    const cur = fn === overview ? 'overview' : k;
+    document.body.dataset.view = cur;
+    nav(cur);
     tops();
     fn();
   }
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => { route(); if (matchMedia('(max-width:640px)').matches) scrollTo(0, 0); });
+
+  /* On phones each table row is shown as a card, so every cell carries its column name. */
+  const labelCells = () => view.querySelectorAll('tbody td:not([data-l]):not([colspan])').forEach(td => {
+    td.dataset.l = td.closest('table').tHead.rows[0].cells[td.cellIndex].textContent;
+  });
+  new MutationObserver(labelCells).observe(view, { childList: true, subtree: true });
 
   document.addEventListener('click', e => {
     const row = e.target.closest('[data-job]');
@@ -413,16 +622,15 @@ Temporary password: ${E(r.tempPassword)}</div></div>`);
     const t = e.target.closest('button'); if (!t) return;
     const d = t.dataset;
     if (d.open) return jobForm(d.open);
-    if (d.appr) { const a = D.approvals.find(x => x.id === d.appr); a.status = d.v; if (d.v === 'Approved' && a.title.startsWith('Agent payment')) { const p = D.payables.find(x => x.id === a.ref && x.status === 'Awaiting approval') || D.payables.find(x => x.status === 'Awaiting approval'); if (p) p.status = 'Scheduled'; } DB.log(`${d.v}: ${a.title}`, `by ${me.name}`, d.v === 'Approved' ? 'green' : 'red'); UI.toast(d.v + '.'); route(); }
-    else if (d.remind) { const v = D.invoices.find(x => x.id === d.remind); DB.log(`Payment reminder sent`, `${company(v.clientId)} · ${v.id}`, 'orange'); UI.toast(`Reminder sent to ${company(v.clientId)}.`); }
+    if (d.appr) { const a = D.approvals.find(x => x.id === d.appr); a.status = d.v; if (d.v === 'Approved' && a.title.startsWith('Agent payment')) { const p = D.payables.find(x => x.id === a.ref && x.status === 'Awaiting approval'); if (p) p.status = 'Scheduled'; } DB.log(`${d.v}: ${a.title}`, `by ${me.name}`, d.v === 'Approved' ? 'green' : 'red'); UI.toast(d.v + '.'); route(); }
+    else if (d.view) viewInvoice(D.invoices.find(x => x.id === d.view));
+    else if (d.remind) remindBox(D.invoices.find(x => x.id === d.remind));
     else if (d.rq) { const r = D.requests.find(x => x.id === d.rq); r.status = d.v; UI.toast(`Request ${d.v.toLowerCase()}.`); route(); }
     else if (d.convert) { jobForm(null, D.requests.find(x => x.id === d.convert)); }
     else if (d.user) manageUser(d.user);
-    else if (d.paid) { const p = D.payables.find(x => x.id === d.paid); p.status = 'Paid'; DB.log(`Agent paid ${UI.money(p.amount)}`, p.agent, 'green'); route(); }
+    else if (d.paid) payBox(D.payables.find(x => x.id === d.paid));
     else if (d.recv) {
-      const v = D.invoices.find(x => x.id === d.recv);
-      open(`<form id="rf"><h2>Record payment · ${E(v.id)}</h2><p class="muted">${E(company(v.clientId))} · balance ${UI.money(bal(v))}</p><div class="f"><label for="r-amt">Amount received $</label><input id="r-amt" type="number" min="1" max="${bal(v)}" value="${bal(v)}" required></div><div class="actions"><button class="b" type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="b or lg">Save</button></div></form>`);
-      $('rf').onsubmit = ev => { ev.preventDefault(); v.paid = Math.min(v.amount, v.paid + +$('r-amt').value); DB.log(`${company(v.clientId)} paid ${UI.money(+$('r-amt').value)}`, v.id, 'green'); close(); UI.toast('Payment recorded — the client sees it now.'); route(); };
+      recvBox(D.invoices.find(x => x.id === d.recv));
     }
   });
 

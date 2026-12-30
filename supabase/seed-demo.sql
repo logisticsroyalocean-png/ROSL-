@@ -11,16 +11,16 @@ begin
     ('5734', 'Hamza Apparel',    'Active', me, '100% before release')
   on conflict (id) do nothing;
 
-  insert into public.shipments (id, booking, client_id, dir, mode, type, qty, pol, pod, etd, eta, stage, vessel, container, owner, sell, docs, pending) values
-    ('demo-s1', '2482', '5732', 'IMPORT', 'FCL by Sea', '40ft High Cube', 10, 'PKBQM', 'AEJEA', current_date - 9, current_date + 3, 3, 'MSC ANNA · Voy 451W', 'MSCU 7781240', me, 18400, '{Booking Confirmation,B/L Draft,OBL Scan}', '{Submit Packing List}'),
-    ('demo-s2', '2491', '5732', 'EXPORT', 'FCL by Sea', '40ft High Cube', 4, 'PKKHI', 'GBFXT', current_date - 4, current_date + 17, 3, 'MAERSK KENSINGTON · 249W', 'MRKU 2210438', me, 9200, '{Booking Confirmation,B/L Draft}', '{}'),
-    ('demo-s3', '2455', '5732', 'IMPORT', 'FCL by Sea', '40ft High Cube', 10, 'PKBQM', 'AEJEA', current_date - 60, current_date - 38, 6, 'MSC ANNA · Voy 443W', 'MSCU 7710022', me, 18100, '{Booking Confirmation,B/L Draft,OBL Scan}', '{}'),
-    ('demo-s4', '2488', '5733', 'EXPORT', 'FCL by Sea', '20ft Standard', 2, 'PKBQM', 'KEMBA', current_date - 6, current_date + 5, 4, 'ONE HARMONY · 031W', 'ONEU 1188234', me, 7600, '{Booking Confirmation,B/L Draft}', '{Upload signed Certificate of Origin}'),
-    ('demo-s5', '2493', '5734', 'EXPORT', 'LCL by Sea', '12 CBM', 1, 'PKKHI', 'GBFXT', current_date - 1, current_date + 24, 2, 'HMM OSLO · 012W', 'HMMU 4401227', me, 3470, '{Booking Confirmation}', '{}')
+  insert into public.shipments (id, booking, client_id, dir, mode, type, qty, pol, pod, etd, eta, stage, vessel, container, owner, docs, pending) values
+    ('demo-s1', '2482', '5732', 'IMPORT', 'FCL by Sea', '40ft High Cube', 10, 'PKBQM', 'AEJEA', current_date - 9, current_date + 3, 3, 'MSC ANNA · Voy 451W', 'MSCU 7781240', me, '{Booking Confirmation,B/L Draft,OBL Scan}', '{Submit Packing List}'),
+    ('demo-s2', '2491', '5732', 'EXPORT', 'FCL by Sea', '40ft High Cube', 4, 'PKKHI', 'GBFXT', current_date - 4, current_date + 17, 3, 'MAERSK KENSINGTON · 249W', 'MRKU 2210438', me, '{Booking Confirmation,B/L Draft}', '{}'),
+    ('demo-s3', '2455', '5732', 'IMPORT', 'FCL by Sea', '40ft High Cube', 10, 'PKBQM', 'AEJEA', current_date - 60, current_date - 38, 6, 'MSC ANNA · Voy 443W', 'MSCU 7710022', me, '{Booking Confirmation,B/L Draft,OBL Scan}', '{}'),
+    ('demo-s4', '2488', '5733', 'EXPORT', 'FCL by Sea', '20ft Standard', 2, 'PKBQM', 'KEMBA', current_date - 6, current_date + 5, 4, 'ONE HARMONY · 031W', 'ONEU 1188234', me, '{Booking Confirmation,B/L Draft}', '{Upload signed Certificate of Origin}'),
+    ('demo-s5', '2493', '5734', 'EXPORT', 'LCL by Sea', '12 CBM', 1, 'PKKHI', 'GBFXT', current_date - 1, current_date + 24, 2, 'HMM OSLO · 012W', 'HMMU 4401227', me, '{Booking Confirmation}', '{}')
   on conflict (id) do nothing;
 
-  insert into public.shipment_costs (shipment_id, buy) values
-    ('demo-s1', 16900), ('demo-s2', 8100), ('demo-s3', 16500), ('demo-s4', 6480), ('demo-s5', 3060)
+  insert into public.shipment_costs (shipment_id, sell, buy) values
+    ('demo-s1', 18400, 16900), ('demo-s2', 9200, 8100), ('demo-s3', 18100, 16500), ('demo-s4', 7600, 6480), ('demo-s5', 3470, 3060)
   on conflict do nothing;
 
   insert into public.invoices (id, client_id, shipment_id, amount, paid, due, issued) values
@@ -36,8 +36,8 @@ begin
     ('AP-309', 'Seaway Freight (Mombasa)', 'demo-s4', 2950, current_date + 7, 'Scheduled')
   on conflict (id) do nothing;
 
-  insert into public.approvals (id, title, detail) values
-    ('demo-a1', 'Agent payment $4,200 — Gulf Star Shipping', 'Booking #2482 · release before arrival')
+  insert into public.approvals (id, ref, title, detail) values
+    ('demo-a1', 'AP-311', 'Agent payment $4,200 — Gulf Star Shipping', 'Booking #2482 · release before arrival')
   on conflict (id) do nothing;
 end $$;
 

@@ -9,7 +9,7 @@
 The portal has two modes, set by `portal/js/config.js`:
 
 - **Demo mode** (config empty): sample data kept in each browser. Good for trying it out, **not secure**.
-  Demo logins: client `demo@client.com` / `client123`, admin `mujtaba@royalosl.com` / `admin123`, staff `raahim@royalosl.com` / `staff123`.
+  Demo logins: client `demo@client.com` / `client123`, admin `mujtaba@royalosl.com` / `admin123`, staff `operations@demo.com` / `staff123`.
 - **Live mode** (config filled in): real logins and data on your Supabase project.
 
 ---
@@ -54,11 +54,16 @@ This runs on Supabase's server and is what creates client logins, resets passwor
    The anon key is meant to be public. **Never** put the `service_role` key in the website.
 3. Publish the website. Go to `royalosl.com/portal`, choose **Royal Ocean staff**, sign in with your admin login.
 
+4. The first staff sign-in asks for two things: setting up two-step sign-in (a 6-digit code from your phone's passwords app or an authenticator app), then a new password. Staff and admins can't see any data without the code.
+
 ### 7. Start using it
-- **Team & Roles → Add team member** creates logins for Wadood, Raahim and Asad.
+- **Team & Roles → Add team member** creates a login for each member of staff. **Manage** resets a login (forgotten password or lost phone) or removes it when someone leaves, handing their jobs to someone else.
 - **Clients & Portal Access → New client company**, then **Create client login**. Copy the message it shows (link + email + temporary password) and send it to the client by email. They set their own password on first sign-in.
 - **Jobs & Shipments → New job** adds a shipment. Upload the B/L, invoice and other PDFs in the job; the client downloads them from their dashboard.
-- **Finance → New invoice** and **New payable** record money in and out.
+- **Finance → Invoice settings** (admin): enter the address, NTN and bank details printed on invoices, and the next job and invoice numbers. These are stored in Supabase, not in this public repository.
+- **Finance → New invoice** fills in the job details, adds up charges, exchange rate and sales tax, and makes the PDF. **New payable** records money owed to agents and carriers.
+- **Finance → Price changes** (admin) lists every price, payment and bank detail change and who made it.
+- If the only admin loses their phone: Supabase → SQL Editor → `delete from auth.mfa_factors where user_id = (select id from auth.users where email = 'YOUR EMAIL');`, then sign in and set it up again.
 
 ---
 
@@ -66,18 +71,20 @@ This runs on Supabase's server and is what creates client logins, resets passwor
 
 | | Client (full) | Client (tracking) | Client (finance) | Staff | Admin |
 |---|---|---|---|---|---|
-| See own company's shipments & documents | ✓ | ✓ | ✓ | all | all |
+| See own company's shipments & shipping documents | ✓ | ✓ | ✓ | all | all |
 | Upload documents | ✓ | ✓ | – | ✓ | ✓ |
-| See invoices | ✓ | – | ✓ | all | all |
+| See invoices, including invoice files | ✓ | – | ✓ | all | all |
 | Send booking requests | ✓ | – | – | ✓ | ✓ |
-| See buying costs, agent payables, approvals | – | – | – | ✓ | ✓ |
+| See job prices, buying costs, agent payables, approvals | – | – | – | ✓ | ✓ |
 | Create jobs, invoices, client logins | – | – | – | ✓ | ✓ |
-| Approve, pay agents, suspend or delete logins, add staff | – | – | – | – | ✓ |
+| Approve, pay agents, suspend or delete logins, add, reset or remove staff, see price changes | – | – | – | – | ✓ |
 
 Clients never see other companies' data or Royal Ocean's buying costs. Suspending a login or a company blocks it immediately.
 
 ## Files
 - `portal/js/store.js` loads and saves data for both modes. Live mode talks to Supabase.
+- `portal/js/invoice.js` works out invoice totals and draws the invoice page and PDF.
+- `portal/js/vendor/jspdf-4.2.1.min.js` makes the PDF (bundled, loaded only when needed).
 - `supabase/schema.sql` contains the tables, security rules and the private `documents` storage bucket. It is safe to re-run.
 - `supabase/functions/manage-users/index.ts` is the server function for logins.
 - `portal/js/vendor/supabase-2.120.1.js` is the Supabase browser library (bundled, no CDN needed).

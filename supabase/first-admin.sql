@@ -5,7 +5,7 @@
 -- Change the email below to the one you used, then Run.
 update public.profiles
 set role = 'admin', name = 'Mujtaba', title = 'Managing Director', color = '#ff880e',
-    status = 'Active', must_change = false
+    status = 'Active', must_change = true   -- you choose a new password on first sign-in
 where email = lower('mujtaba@royalosl.com');
 
 -- Check: should return one row with role = admin
