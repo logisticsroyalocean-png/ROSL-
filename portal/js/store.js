@@ -355,7 +355,7 @@
     /** kind: 'client' | 'staff'. Resolves { ok, error, user }. */
     async login(email, password, kind) {
       email = String(email || '').trim().toLowerCase();
-      const bad = { ok: false, error: 'That email and password don’t match. Check the details your account manager sent you.' };
+      const bad = { ok: false, error: 'That email and password don’t match. Try again, or tap “Forgot password?”.' };
       const paused = { ok: false, error: 'This account is paused. Please contact your Royal Ocean account manager.' };
       if (LIVE) {
         const { error } = await sb.auth.signInWithPassword({ email, password });
@@ -390,10 +390,11 @@
       location.href = Auth.root() + 'index.html';
     },
     current() { return me; },
-    /** Staff second step. Returns the authenticator to ask for, or a new one to set up ({ setup: { qr, secret, uri } }). */
-    async twoStep() {
+    /** Staff second step. Returns the authenticator to ask for, { passwordFirst } if a password must be chosen before set-up, or a new one to set up ({ setup: { qr, secret, uri } }). */
+    async twoStep(needsPassword) {
       const { all, totp } = await must(sb.auth.mfa.listFactors());
       if (totp.length) return { id: totp[0].id };
+      if (needsPassword) return { passwordFirst: true };
       for (const f of all) await must(sb.auth.mfa.unenroll({ factorId: f.id }));   // left over from an unfinished set-up
       const f = await must(sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Royal Ocean' }));
       return { id: f.id, setup: { qr: 'data:image/svg+xml,' + encodeURIComponent(f.totp.qr_code.replace(/^data:image\/svg\+xml;utf-8,/, '')), secret: f.totp.secret, uri: f.totp.uri } };
@@ -438,7 +439,7 @@
     async sendReset(email) {
       if (!LIVE) return { ok: false };
       const { error } = await sb.auth.resetPasswordForEmail(String(email).trim().toLowerCase(), { redirectTo: location.href.split('?')[0].split('#')[0] + '?reset=1' });
-      return { ok: !error, error: error && error.message };
+      return { ok: !error, wait: !!error && error.status === 429, error: error && error.message };
     }
   };
   /* small shared UI helpers */
