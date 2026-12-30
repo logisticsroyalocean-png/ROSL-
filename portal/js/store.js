@@ -396,7 +396,7 @@
       if (totp.length) return { id: totp[0].id };
       for (const f of all) await must(sb.auth.mfa.unenroll({ factorId: f.id }));   // left over from an unfinished set-up
       const f = await must(sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Royal Ocean' }));
-      return { id: f.id, setup: { qr: f.totp.qr_code, secret: f.totp.secret, uri: f.totp.uri } };
+      return { id: f.id, setup: { qr: 'data:image/svg+xml,' + encodeURIComponent(f.totp.qr_code.replace(/^data:image\/svg\+xml;utf-8,/, '')), secret: f.totp.secret, uri: f.totp.uri } };
     },
     async enterCode(factorId, code) {
       const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code });
