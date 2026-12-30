@@ -54,7 +54,7 @@ This runs on Supabase's server and is what creates client logins, resets passwor
    The anon key is meant to be public. **Never** put the `service_role` key in the website.
 3. Publish the website. Go to `royalosl.com/portal`, choose **Royal Ocean staff**, sign in with your admin login.
 
-4. The first staff sign-in asks for two things: setting up two-step sign-in (a 6-digit code from your phone's passwords app or an authenticator app), then a new password. Staff and admins can't see any data without the code.
+4. The first staff sign-in asks for two things: a new password, then setting up two-step sign-in (a 6-digit code from your phone's passwords app or an authenticator app). Staff and admins can't see any data without the code.
 
 ### 7. Start using it
 - **Team & Roles → Add team member** creates a login for each member of staff. **Manage** resets a login (forgotten password or lost phone) or removes it when someone leaves, handing their jobs to someone else.

@@ -80,6 +80,7 @@
     <h2 id="mfaTitle">Enter your 6-digit code</h2>
     <p class="muted" id="mfaSub">Open the app where you saved your Royal Ocean code.</p>
     <div id="mfaSetup" hidden>
+      <p class="muted">If you saved a Royal Ocean code before, delete it first. Only this new one works.</p>
       <p class="muted"><b>On this phone:</b> tap the button and save it in your passwords app.</p>
       <a class="b" id="mfaLink">Add to my passwords app</a>
       <p class="muted" style="margin-top:14px"><b>On a computer:</b> scan this with your phone’s camera or an authenticator app.</p>
@@ -100,6 +101,7 @@
   UI.demoBanner();
   let kind = new URLSearchParams(location.search).get('staff') != null ? 'staff' : 'client';
   const $ = id => document.getElementById(id);
+  const linkExpired = /error_code=otp_expired/.test(location.hash);
   const creds = {
     client: 'Demo client: <b>demo@client.com</b> / <b>client123</b> <button type="button" data-fill="demo@client.com|client123">Fill in</button>',
     staff: 'Admin: <b>mujtaba@royalosl.com</b> / <b>admin123</b> <button type="button" data-fill="mujtaba@royalosl.com|admin123">Fill in</button><br>Staff: <b>operations@demo.com</b> / <b>staff123</b> <button type="button" data-fill="operations@demo.com|staff123">Fill in</button>'
@@ -122,17 +124,19 @@
     const email = $('email').value.trim();
     if (DB.live && email) {
       const r = await Auth.sendReset(email);
-      UI.toast(r.ok ? 'If that email has a login, a reset link is on its way.' : 'Couldn’t send the reset email. Ask your account manager.');
+      UI.toast(r.ok ? 'If that email has a login, a reset link is on its way.' : r.wait ? 'Too many reset emails were sent. Please try again in an hour.' : 'Couldn’t send the reset email. Please try again later.');
     } else if (DB.live) { UI.toast('Type your email above first, then tap “Forgot password?”.'); }
     else UI.toast(kind === 'client' ? 'Ask your account manager to reset it — they can send a new login in one click.' : 'Ask Mujtaba (admin) to reset your password.');
   };
 
   const go = u => location.href = u.role === 'client' ? 'dashboard.html' : 'admin/index.html';
-  // Where a signed-in person goes next: staff enter their code, then anyone with a temporary password replaces it.
-  let factor;
+  // Where a signed-in person goes next. Setting up two-step sign-in comes after choosing a password, so an
+  // unfinished set-up never leaves someone without a password. Once it is set up, the code always comes first.
+  let factor, resetting = /[?&]reset=1/.test(location.search);
   async function next(u) {
     if (u.needsCode) {
-      const f = await Auth.twoStep(); factor = f.id;
+      const f = await Auth.twoStep(u.mustChange || resetting); factor = f.id;
+      if (f.passwordFirst) { askNewPassword(); return; }
       $('mfaSetup').hidden = !f.setup;
       if (f.setup) {
         $('mfaTitle').textContent = 'Set up two-step sign-in';
@@ -140,7 +144,7 @@
         $('mfaQr').src = f.setup.qr; $('mfaKey').textContent = f.setup.secret; $('mfaLink').href = f.setup.uri;
       }
       $('mfa').showModal(); if (!f.setup) $('mfaCode').focus();
-    } else if (u.mustChange || /[?&]reset=1/.test(location.search)) askNewPassword();
+    } else if (u.mustChange || resetting) askNewPassword();
     else go(u);
   }
   const askNewPassword = () => { $('setPw').showModal(); $('np1').focus(); };
@@ -149,6 +153,7 @@
   const cur = Auth.current();
   const failed = e => { $('err').textContent = 'Something went wrong: ' + e.message; $('err').classList.add('show'); };
   if (cur) next(cur).catch(failed);
+  else if (linkExpired) { $('err').textContent = 'That email link was already used or has expired. Tap “Forgot password?” for a new one.'; $('err').classList.add('show'); }
 
   $('form').onsubmit = async e => {
     e.preventDefault();
@@ -176,7 +181,7 @@
     if (/^RO-[A-Z]{2}-\d{4}$/.test(a)) return fail('Choose a new password, not the temporary one.');
     const r = await Auth.setPassword(a);
     if (!r.ok) return fail(r.error);
-    go(Auth.current());
+    resetting = false; $('setPw').close(); next(Auth.current()).catch(failed);
   };
   $('setPw').addEventListener('cancel', e => e.preventDefault());
   setKind(kind);
